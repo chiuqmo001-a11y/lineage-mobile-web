@@ -96,18 +96,6 @@ defmodule L1jCore.World.AOIGrid do
     end)
   end
 
-  defp delete_entity(cells, id) do
-    Enum.reduce(cells, %{}, fn {key, list}, acc ->
-      filtered = Enum.reject(list, &(&1.id == id))
-
-      if filtered == [] do
-        acc
-      else
-        Map.put(acc, key, filtered)
-      end
-    end)
-  end
-
   defp nearby(cells, cell_size, x, y) do
     {cx, cy} = cell_of(cell_size, x, y)
 

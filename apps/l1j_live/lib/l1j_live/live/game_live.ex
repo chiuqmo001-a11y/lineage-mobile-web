@@ -21,6 +21,7 @@ defmodule L1jLive.GameLive do
     if connected?(socket) do
       PubSub.subscribe(L1j.PubSub, "world:tick")
       PubSub.subscribe(L1j.PubSub, "world:moves")
+      PubSub.subscribe(L1j.PubSub, "world:npc_moves")
     end
 
     entities = %{
@@ -62,6 +63,16 @@ defmodule L1jLive.GameLive do
 
     entities =
       Map.put(entities, id, %{me | x: x, y: y, name: id, color: "#9333ea"})
+
+    {:noreply, push_event(socket, "entities", %{entities: entities})}
+  end
+
+  def handle_info({:npc_moved, id, x, y}, socket) do
+    entities = socket.assigns.entities
+    me = Map.get(entities, id, %{id: id, name: id, color: "#f97316"})
+
+    entities =
+      Map.put(entities, id, %{me | x: x, y: y, name: id, color: "#f97316"})
 
     {:noreply, push_event(socket, "entities", %{entities: entities})}
   end

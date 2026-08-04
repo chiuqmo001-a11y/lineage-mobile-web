@@ -11,6 +11,8 @@ defmodule L1jCore.Application do
       {Phoenix.PubSub, name: L1j.PubSub, adapter: Phoenix.PubSub.PG2},
       # Per-zone world registry (in-memory)
       L1jCore.World.Registry,
+      # NPC name table (Registry) — used by NPC via-tuple
+      L1jCore.NPCRegistry,
       # AOI Grid — entity spatial partitioning (32px cells).
       L1jCore.World.AOIGrid,
       # Game loop ticker — drives all simulation steps

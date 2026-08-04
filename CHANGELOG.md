@@ -6,30 +6,34 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Added
-- Phoenix 1.8 umbrella scaffold (`apps/l1j_core`, `apps/l1j_persistence`, `apps/l1j_live`).
-- Server-authoritative 20 Hz game ticker (`L1jCore.World.Ticker`).
-- In-memory entity registry (`L1jCore.World.Registry`) — PCs + NPCs.
+- **NPC GenServer (`L1jCore.NPC`)** — one lightweight process per NPC.
+  `start_link/1`, `step/2`, `get/1`, integrated with AOI Grid + PubSub.
+  Idle jitter so mobs don't look frozen. Terminates cleanly via
+  `terminate/2` callback.
+- **NPC Registry (`L1jCore.NPCRegistry`)** — Elixir `Registry` for fast
+  `:via` lookup and `Registry.select/2` enumeration by the ticker.
+- **NPC AI tick** — `L1jCore.World.Ticker` now fires a 1 Hz cadence
+  (`npc_tick_ms`) that fans out `L1jCore.NPC.step/2` to every registered
+  NPC. Existing 20 Hz world tick is unchanged.
 - **AOI Grid (`L1jCore.World.AOIGrid`)** — 32px cell partitioning for
   PubSub fan-out scaling. `put/1`, `delete/1`, `nearby/2`, `cell_of/2`,
-  `reset/0`. Includes tests.
-- Shared `Phoenix.PubSub` instance `L1j.PubSub` (PG2 adapter).
-- `GameLive` canvas demo: 1024×768 grid + dot + keyboard movement.
-- `HomeLive` landing page with live UTC clock + push-navigate to /game.
-- `GameChannel` for high-frequency 60 Hz hot path.
-- `UserSocket` exposing `game:zone:*` channels.
-- `ApiController` with `POST /api/move` fallback endpoint (204) for
-  environments where LiveView's auto-channel does not attach. JSON
-  parser wired into `:api` pipeline.
-- Tailwind-light hand-rolled minimal CSS (no Tailwind build pipeline).
-- esbuild client bundle (`phoenix`, `phoenix_html`, `phoenix_live_view`).
-- Fallback canvas + keyboard handler (`assets/app.js`) for headless
-  browser environments that do not auto-attach LiveView hooks.
+  `reset/0`. Includes tests + benchmark.
+- **AOI benchmark** — `AOIGridBenchTest` prints throughput:
+  5,000 puts ≈ 13 ms, 1,000 nearby queries ≈ 27 ms.
+- `GameLive` now subscribes to `"world:npc_moves"` and renders NPCs
+  as orange dots distinct from PCs.
 - GitHub Actions CI: format check, compile with warnings-as-errors,
   test, mix.lock-cached deps.
 - GitHub issue templates (bug, feature) and PR template.
 - `.credo.exs` config (Credo 1.7-compatible).
+- **`Dockerfile`** multi-stage build (hexpm/elixir builder →
+  debian-slim runtime, non-root user).
+- `.dockerignore`.
+- `CONTRIBUTING.md` with setup, gates, and design rules.
+- `mix.exs` package metadata: `description`, `source_url`, `homepage_url`,
+  ex_doc config.
+- Logger JSON formatter + request metadata in `prod.exs`.
 - `CHANGELOG.md`.
-- `README.md`, `ARCHITECTURE.md`, `LICENSE` (GPL-2.0).
 
 ### Changed
 - Pipeline split in `L1jLive.Router`: controllers use
