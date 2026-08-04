@@ -1,0 +1,32 @@
+# Mix
+/_build/
+/cover/
+/deps/
+/doc/
+/.fetch
+erl_crash.dump
+*.ez
+
+# Node / esbuild
+apps/l1j_live/assets/node_modules/
+apps/l1j_live/assets/package-lock.json
+
+# Static assets built from source
+apps/l1j_live/priv/static/assets/
+!apps/l1j_live/priv/static/assets/.gitkeep
+apps/l1j_live/priv/static/cache/
+apps/l1j_live/priv/static/uploads/
+
+# Logs
+*.log
+/log/
+
+# OS / Editor
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Test artifacts
+apps/*/_build/
