@@ -38,6 +38,10 @@ defmodule L1jCore.World.Registry do
     {:reply, Map.get(state.pcs, id), state}
   end
 
+  def handle_call({:lookup_npc, id}, _from, state) do
+    {:reply, Map.get(state.npcs, id), state}
+  end
+
   def handle_call({:list_pcs}, _from, state) do
     {:reply, Map.keys(state.pcs), state}
   end
@@ -48,5 +52,6 @@ defmodule L1jCore.World.Registry do
   def unregister_pc(id), do: GenServer.call(@name, {:unregister_pc, id})
   def unregister_npc(id), do: GenServer.call(@name, {:unregister_npc, id})
   def lookup_pc(id), do: GenServer.call(@name, {:lookup_pc, id})
-  def list_pcs, do: GenServer.call(@name, :list_pcs)
+  def list_pcs, do: GenServer.call(@name, {:list_pcs})
+  def lookup_npc(id), do: GenServer.call(@name, {:lookup_npc, id})
 end

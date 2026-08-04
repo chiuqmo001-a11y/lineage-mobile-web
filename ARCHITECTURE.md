@@ -63,6 +63,24 @@ Phoenix는 게임 도메인에 의존하지만, 게임 도메인은 Phoenix를 �
 4. 서버 `handle_event("move", ...)` → 좌표 갱신 → PubSub broadcast → 다른 LiveView도 push_event
 5. 클라이언트 `GameCanvas` 훅이 새 entity 좌표를 받아 canvas 다시 그림
 
+## AOI Grid (영향권 격자)
+
+`L1jCore.World.AOIGrid` — 32px cell 단위로 entity를 분할.
+각 PC는 자기 cell + 인접 8 cell만 구독하여 PubSub fan-out을 O(N)에서 O(N/cells)로 절감.
+
+```elixir
+AOIGrid.put(%{id: "pc_1", x: 100, y: 200, hp: 100})
+AOIGrid.put(%{id: "npc_42", x: 110, y: 200, hp: 50})
+
+AOIGrid.nearby(100, 200)
+#=> [%{id: "pc_1", ...}, %{id: "npc_42", ...}]
+
+AOIGrid.cell_of(100, 200)
+#=> {3, 6}
+```
+
+자세한 사용법은 `apps/l1j_core/test/l1j_core/world/aoi_grid_test.exs` 참조.
+
 ## 현재 한계 (1 zone demo)
 
 - 1 zone = 1024×768 캔버스 한 개

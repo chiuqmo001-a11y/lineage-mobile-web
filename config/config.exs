@@ -18,6 +18,28 @@ config :l1j_live, L1jLive.Endpoint,
 # Persistence — Ecto Repo
 import_config "persistence.exs"
 
+if config_env() == :dev do
+  config :esbuild,
+    version: "0.25.0",
+    default: [
+      args: ~w(js/app.js --bundle --target=es2020 --outdir=../priv/static/assets),
+      cd: Path.expand("../apps/l1j_live/assets", __DIR__),
+      env: %{NODE_PATH: Path.expand("../deps", __DIR__)}
+    ]
+
+  # file_system (live-reload) needs inotify-tools on Linux.
+  # Disable in dev if it's not available to avoid noise.
+  if System.find_executable("inotifywait") == nil do
+    # Use System.cmd to avoid IO.warn side-effects during compile.
+    System.cmd("sh", [
+      "-c",
+      "echo '[l1j-web] inotify-tools not installed — Phoenix live-reload disabled.'"
+    ])
+
+    config :phoenix_live_reload, disabled: true
+  end
+end
+
 # Configure Elixir's Logger
 config :logger, :default_formatter,
   format: "$time $metadata[$level] $message\n",

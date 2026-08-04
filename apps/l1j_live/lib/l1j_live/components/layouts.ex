@@ -10,5 +10,5 @@ defmodule L1jLive.Layouts do
   """
   use L1jLive, :html
 
-  embed_templates "layouts/*"
+  embed_templates("layouts/*")
 end

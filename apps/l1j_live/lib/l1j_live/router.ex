@@ -2,36 +2,54 @@ defmodule L1jLive.Router do
   use L1jLive, :router
 
   pipeline :browser do
-    plug :accepts, ["html"]
-    plug :fetch_session
-    plug :fetch_live_flash
-    plug :put_root_layout, html: {L1jLive.Layouts, :root}
-    plug :protect_from_forgery
-    plug :put_secure_browser_headers
+    plug(:accepts, ["html"])
+    plug(:fetch_session)
+    plug(:fetch_live_flash)
+    plug(:protect_from_forgery)
+    plug(:put_secure_browser_headers)
+  end
+
+  pipeline :browser_with_layout do
+    plug(:accepts, ["html"])
+    plug(:fetch_session)
+    plug(:fetch_live_flash)
+    plug(:put_root_layout, html: {L1jLive.Layouts, :root})
+    plug(:protect_from_forgery)
+    plug(:put_secure_browser_headers)
   end
 
   pipeline :api do
-    plug :accepts, ["json"]
+    plug(:accepts, ["json"])
+    plug(Plug.Parsers, parsers: [:json], pass: ["*/*"], json_decoder: Phoenix.json_library())
   end
 
+  # Controllers use the root layout (no LiveView involvement)
   scope "/", L1jLive do
-    pipe_through :browser
+    pipe_through(:browser_with_layout)
 
-    get "/", PageController, :home
-    live "/game", GameLive
+    get("/", PageController, :home)
+  end
+
+  # LiveView pages handle their own layout via `use L1jLive, :live_view`
+  scope "/", L1jLive do
+    pipe_through(:browser)
+
+    live("/home_live", HomeLive)
+    live("/game", GameLive)
   end
 
   scope "/api", L1jLive do
-    pipe_through :api
+    pipe_through(:api)
+    post("/move", ApiController, :move)
   end
 
   if Application.compile_env(:l1j_live, :dev_routes) do
     import Phoenix.LiveDashboard.Router
 
     scope "/dev" do
-      pipe_through [:fetch_session, :protect_from_forgery]
+      pipe_through([:fetch_session, :protect_from_forgery])
 
-      live_dashboard "/dashboard", metrics: L1jLive.Telemetry
+      live_dashboard("/dashboard", metrics: L1jLive.Telemetry)
     end
   end
 end

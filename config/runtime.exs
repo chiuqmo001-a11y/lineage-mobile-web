@@ -7,7 +7,8 @@ import Config
 # any compile-time configuration in here, as it won't be applied.
 # The block below contains prod specific runtime configuration.
 
-config :l1j_live, L1jLive.Endpoint, http: [port: String.to_integer(System.get_env("PORT", "4000"))]
+config :l1j_live, L1jLive.Endpoint,
+  http: [port: String.to_integer(System.get_env("PORT", "4000"))]
 
 if config_env() == :prod do
   # The secret key base is used to sign/encrypt cookies and other secrets.

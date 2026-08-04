@@ -9,7 +9,7 @@ defmodule L1jLive.UserSocket do
 
   use Phoenix.Socket
 
-  channel "game:zone:*", L1jLive.GameChannel
+  channel("game:zone:*", L1jLive.GameChannel)
 
   @impl true
   def connect(_params, socket, _connect_info) do
