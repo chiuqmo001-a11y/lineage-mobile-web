@@ -1,0 +1,94 @@
+defmodule L1jCore.CharacterTest do
+  use ExUnit.Case, async: false
+
+  alias L1jCore.Character
+  alias L1jCore.World.AOIGrid
+  alias L1jCore.World.Registry
+
+  setup do
+    # Ensure registries are alive (one may have been killed by another test)
+    case Process.whereis(L1jCore.CharacterRegistry) do
+      nil ->
+        start_supervised(
+          {Elixir.Registry,
+           keys: :unique, name: L1jCore.CharacterRegistry, partitions: System.schedulers_online()}
+        )
+
+      _ ->
+        :ok
+    end
+
+    {:ok, _} = ensure_started(AOIGrid)
+    AOIGrid.reset()
+
+    for {id, _} <-
+          Elixir.Registry.select(L1jCore.CharacterRegistry, [{{:"$1", :_, :_}, [], [:"$1"]}]),
+        pid = Registry.lookup_pc(id) do
+      Process.exit(pid, :kill)
+    end
+
+    :ok
+  end
+
+  defp ensure_started(AOIGrid) do
+    case Process.whereis(AOIGrid) do
+      nil -> AOIGrid.start_link([])
+      pid -> {:ok, pid}
+    end
+  end
+
+  test "starts and registers itself" do
+    {:ok, pid} = Character.start_link(id: "pc_t_1", x: 200, y: 200)
+    assert Process.alive?(pid)
+    assert ^pid = Registry.lookup_pc("pc_t_1")
+    assert Character.get("pc_t_1").hp == 100
+  end
+
+  test "move updates AOI position" do
+    {:ok, _} = Character.start_link(id: "pc_t_2", x: 100, y: 100)
+    Character.move("pc_t_2", 50, 0)
+    Process.sleep(20)
+
+    nearby = AOIGrid.nearby(150, 100) |> Enum.map(& &1.id)
+    assert "pc_t_2" in nearby
+  end
+
+  test "equip updates attack_power / defense in AOI" do
+    {:ok, _} = Character.start_link(id: "pc_t_3", x: 300, y: 300)
+
+    {:ok, _} =
+      Character.equip("pc_t_3", %{
+        id: "sword",
+        name: "Sword",
+        count: 1,
+        slot: :weapon,
+        attack_power: 12
+      })
+
+    char = Character.get("pc_t_3")
+    weapon = L1jCore.Inventory.get(char.inventory, :weapon)
+    assert weapon.attack_power == 12
+
+    [%{attack_power: ap}] = AOIGrid.nearby(300, 300)
+    assert ap == 12
+  end
+
+  test "damage reduces hp" do
+    {:ok, _} = Character.start_link(id: "pc_t_4", x: 400, y: 400)
+    Character.damage("pc_t_4", 30)
+    Process.sleep(20)
+    assert Character.get("pc_t_4").hp == 70
+  end
+
+  test "terminate removes from registry and AOI" do
+    {:ok, pid} = Character.start_link(id: "pc_t_5", x: 500, y: 500)
+    Process.flag(:trap_exit, true)
+
+    ref = Process.monitor(pid)
+    GenServer.stop(pid, :normal)
+    assert_receive {:DOWN, ^ref, :process, ^pid, _}, 200
+
+    assert nil == Registry.lookup_pc("pc_t_5")
+    assert AOIGrid.nearby(500, 500) == []
+  end
+end

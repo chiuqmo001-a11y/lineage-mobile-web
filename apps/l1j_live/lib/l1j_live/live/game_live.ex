@@ -11,49 +11,58 @@ defmodule L1jLive.GameLive do
   use L1jLive, :live_view
   alias Phoenix.PubSub
 
-  @grid_w 1024
-  @grid_h 768
-
   @impl true
   def mount(_params, _session, socket) do
     id = "pc_" <> Integer.to_string(:rand.uniform(10_000))
+
+    # Create a real Character GenServer for this PC so that
+    # equip/move/damage go through validated state changes.
+    case L1jCore.Character.start_link(id: id, x: 512, y: 384, name: "you") do
+      {:ok, _pid} -> :ok
+      {:error, {:already_started, _pid}} -> :ok
+    end
 
     if connected?(socket) do
       PubSub.subscribe(L1j.PubSub, "world:tick")
       PubSub.subscribe(L1j.PubSub, "world:moves")
       PubSub.subscribe(L1j.PubSub, "world:npc_moves")
+      PubSub.subscribe(L1j.PubSub, "world:pc_moves")
+      PubSub.subscribe(L1j.PubSub, "world:pc_damage")
+      PubSub.subscribe(L1j.PubSub, "world:npc_damage")
     end
 
-    entities = %{
-      id => %{id: id, name: "you", x: @grid_w / 2, y: @grid_h / 2, color: "#22c55e"}
-    }
+    char = L1jCore.Character.get(id)
+
+    entities =
+      if char do
+        snapshot_to_entity(char)
+      else
+        %{id => %{id: id, name: "you", x: 512.0, y: 384.0, color: "#22c55e"}}
+      end
 
     {:ok,
      assign(socket,
        character_id: id,
        entities: entities,
        self_id: id,
-       tick: 0
+       tick: 0,
+       hp: (char && char.hp) || 100,
+       max_hp: (char && char.max_hp) || 100,
+       level: (char && char.level) || 1
      )}
   end
 
   @impl true
   def handle_event("move", %{"dx" => dx, "dy" => dy}, socket) do
     id = socket.assigns.character_id
-    entities = socket.assigns.entities
-    me = Map.get(entities, id)
+    L1jCore.Character.move(id, dx, dy)
+    {:noreply, socket}
+  end
 
-    if me do
-      new_x = clamp(me.x + dx * 16, 16, @grid_w - 16)
-      new_y = clamp(me.y + dy * 16, 16, @grid_h - 16)
-
-      updated = Map.put(entities, id, %{me | x: new_x, y: new_y})
-      PubSub.broadcast(L1j.PubSub, "world:moves", {:moved, id, new_x, new_y})
-
-      {:noreply, push_event(socket, "entities", %{entities: updated})}
-    else
-      {:noreply, socket}
-    end
+  @impl true
+  def handle_event("attack", %{"target_id" => tid}, socket) do
+    L1jCore.Character.set_target(socket.assigns.character_id, tid)
+    {:noreply, socket}
   end
 
   @impl true
@@ -77,27 +86,89 @@ defmodule L1jLive.GameLive do
     {:noreply, push_event(socket, "entities", %{entities: entities})}
   end
 
+  def handle_info({:pc_moved, id, x, y}, socket) do
+    entities = socket.assigns.entities
+
+    entities =
+      Map.put(entities, id, %{
+        id: id,
+        name: id,
+        x: x,
+        y: y,
+        color: "#22c55e"
+      })
+
+    {:noreply, push_event(socket, "entities", %{entities: entities})}
+  end
+
+  def handle_info({:pc_damaged, id, hp}, socket) do
+    if id == socket.assigns.character_id do
+      {:noreply, assign(socket, hp: hp)}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  def handle_info({:npc_damaged, id, hp}, socket) do
+    entities = socket.assigns.entities
+    me = Map.get(entities, id)
+
+    entities =
+      if me do
+        Map.put(entities, id, %{me | hp: hp})
+      else
+        entities
+      end
+
+    {:noreply, push_event(socket, "entities", %{entities: entities})}
+  end
+
   def handle_info({:world_tick, _}, socket) do
     {:noreply, push_event(socket, "tick", %{now: System.system_time(:millisecond)})}
   end
 
   def handle_info(_msg, socket), do: {:noreply, socket}
 
-  defp clamp(v, lo, hi), do: v |> max(lo) |> min(hi)
+  defp snapshot_to_entity(char) do
+    %{
+      char.id => %{
+        id: char.id,
+        name: char.name,
+        x: char.x,
+        y: char.y,
+        color: "#22c55e",
+        hp: char.hp
+      }
+    }
+  end
 
   @impl true
   def render(assigns) do
     grid_w = 1024
     grid_h = 768
-    assigns = assign(assigns, grid_w: grid_w, grid_h: grid_h)
+    hp_pct = (assigns.hp || 0) * 100 / (assigns.max_hp || 1)
+
+    assigns =
+      assign(assigns,
+        grid_w: grid_w,
+        grid_h: grid_h,
+        hp_pct: hp_pct
+      )
 
     ~H"""
     <div id="game-root" class="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
       <header class="bg-slate-900 border-b border-slate-800 px-6 py-3 flex items-center justify-between">
         <h1 class="text-xl font-bold">🐉 l1j-web <span class="text-purple-400">/ live</span></h1>
-        <div class="text-sm text-slate-400">
-          캐릭터 ID: <code class="text-slate-200">{@self_id}</code>
-          · 20 Hz tick · WASD / 화살표로 이동
+        <div class="text-sm text-slate-400 flex items-center gap-4">
+          <span>캐릭터 ID: <code class="text-slate-200">{@self_id}</code></span>
+          <span class="px-2 py-0.5 bg-purple-700 text-purple-100 rounded text-xs font-semibold">Lv {@level}</span>
+          <div class="flex items-center gap-2">
+            <div class="w-32 bg-slate-800 rounded h-3 overflow-hidden">
+              <div class="bg-red-500 h-full transition-all" style={"width: #{@hp_pct}%"}></div>
+            </div>
+            <span class="text-xs tabular-nums">{@hp}/{@max_hp}</span>
+          </div>
+          <span>· 20 Hz tick · WASD / 화살표로 이동</span>
         </div>
       </header>
 

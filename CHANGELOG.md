@@ -6,34 +6,43 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Added
-- **NPC GenServer (`L1jCore.NPC`)** — one lightweight process per NPC.
-  `start_link/1`, `step/2`, `get/1`, integrated with AOI Grid + PubSub.
-  Idle jitter so mobs don't look frozen. Terminates cleanly via
-  `terminate/2` callback.
-- **NPC Registry (`L1jCore.NPCRegistry`)** — Elixir `Registry` for fast
-  `:via` lookup and `Registry.select/2` enumeration by the ticker.
-- **NPC AI tick** — `L1jCore.World.Ticker` now fires a 1 Hz cadence
-  (`npc_tick_ms`) that fans out `L1jCore.NPC.step/2` to every registered
-  NPC. Existing 20 Hz world tick is unchanged.
-- **AOI Grid (`L1jCore.World.AOIGrid`)** — 32px cell partitioning for
-  PubSub fan-out scaling. `put/1`, `delete/1`, `nearby/2`, `cell_of/2`,
-  `reset/0`. Includes tests + benchmark.
+- **NPC AI FSM (`L1jCore.NPC.AI`)** — finite state machine:
+  `idle → patrol → aggro → combat → flee → dead`. Implements aggro
+  radius, flee HP threshold, patrol radius, and combat damage roll.
+- **`L1jCore.NPC` extended** with FSM integration, `damage/2` API,
+  `:dead` state, patrol home coordinates, speed field.
+- **`L1jCore.Combat`** — pure damage formula module
+  (attack_power − defense/2 + variance, 10% crit ×2).
+- **`L1jCore.Inventory`** — slot-based inventory (13 slots:
+  head/body/weapon/shield/amulet/ring/belt + 6 bags), `equip/2`,
+  `unequip/2`, `attack_power/1`, `defense/1`. Publishes derived
+  attack/defense to AOI Grid.
+- **`L1jCore.Character`** — Player character GenServer. `move/3`,
+  `damage/2`, `equip/2`, `set_target/2`. Maintains AOIGrid sync,
+  broadcasts spawn/leave/damage/inventory events.
+- **`L1jCore.CharacterRegistry`** — Elixir `Registry` for PC via-tuple.
+- **HUD enhancements** in `GameLive`:
+  - Level badge (`Lv 1`).
+  - Animated HP bar (`@hp / @max_hp`, width %).
+  - Subscribes to `world:pc_moves`, `world:pc_damage`,
+    `world:npc_damage`.
+  - `attack` event handler — sets Character target.
+- **`L1jCore.NPC.AITest`** — 5 unit tests covering idle/aggro/
+  combat/flee/dead transitions.
+- **`L1jCore.CombatTest`** — 5 unit tests covering damage, variance,
+  crit, death.
+- **`L1jCore.InventoryTest`** — 6 unit tests for slot/equip/unequip/
+  attack/defense sums.
+- **`L1jCore.CharacterTest`** — 5 unit tests for spawn/move/equip/
+  damage/terminate.
+- **`L1jCore.World.RegistryTest`** — fixed test isolation (resets
+  registered PCs at setup).
+- **Libcluster** dependency added to `l1j_core`. Conditional
+  `Cluster.Supervisor` starts only when `:cluster_topology` is set
+  (i.e., in `:prod` with `CLUSTER_NODES=host1,host2,host3`).
+- `config/cluster.exs` — EPMD-based topology spec for prod.
 - **AOI benchmark** — `AOIGridBenchTest` prints throughput:
   5,000 puts ≈ 13 ms, 1,000 nearby queries ≈ 27 ms.
-- `GameLive` now subscribes to `"world:npc_moves"` and renders NPCs
-  as orange dots distinct from PCs.
-- GitHub Actions CI: format check, compile with warnings-as-errors,
-  test, mix.lock-cached deps.
-- GitHub issue templates (bug, feature) and PR template.
-- `.credo.exs` config (Credo 1.7-compatible).
-- **`Dockerfile`** multi-stage build (hexpm/elixir builder →
-  debian-slim runtime, non-root user).
-- `.dockerignore`.
-- `CONTRIBUTING.md` with setup, gates, and design rules.
-- `mix.exs` package metadata: `description`, `source_url`, `homepage_url`,
-  ex_doc config.
-- Logger JSON formatter + request metadata in `prod.exs`.
-- `CHANGELOG.md`.
 
 ### Changed
 - Pipeline split in `L1jLive.Router`: controllers use

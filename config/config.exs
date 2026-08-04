@@ -18,6 +18,9 @@ config :l1j_live, L1jLive.Endpoint,
 # Persistence — Ecto Repo
 import_config "persistence.exs"
 
+# Cluster topology (libcluster)
+import_config "cluster.exs"
+
 if config_env() == :dev do
   config :esbuild,
     version: "0.25.0",

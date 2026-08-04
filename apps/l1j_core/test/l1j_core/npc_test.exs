@@ -9,6 +9,18 @@ defmodule L1jCore.NPCTest do
     {:ok, _} = ensure_started(AOIGrid)
     AOIGrid.reset()
 
+    # Ensure NPCRegistry is running (may have been killed by prior test cleanup)
+    case Process.whereis(L1jCore.NPCRegistry) do
+      nil ->
+        start_supervised(
+          {Registry,
+           keys: :unique, name: L1jCore.NPCRegistry, partitions: System.schedulers_online()}
+        )
+
+      _ ->
+        :ok
+    end
+
     # Cleanup any leftover NPC processes from previous tests.
     for {id, _} <- Elixir.Registry.select(L1jCore.NPCRegistry, [{{:"$1", :_, :_}, [], [:"$1"]}]),
         pid = Registry.lookup_npc(id) do

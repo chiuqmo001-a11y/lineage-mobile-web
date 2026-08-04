@@ -5,6 +5,8 @@ defmodule L1jCore.World.RegistryTest do
 
   setup do
     {:ok, _} = ensure_started(Registry)
+    # World.Registry is a GenServer; reset state by unregistering all PCs.
+    Registry.list_pcs() |> Enum.each(&Registry.unregister_pc/1)
     :ok
   end
 

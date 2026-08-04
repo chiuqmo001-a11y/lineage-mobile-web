@@ -4,7 +4,7 @@ defmodule L1jCore.Application do
 
   @impl true
   def start(_type, _args) do
-    children = [
+    base_children = [
       # PubSub — shared instance name `L1j.PubSub` so Phoenix LiveView
       # and Channels can subscribe too. Uses PG adapter for sharded
       # partitions; one for now.
@@ -13,11 +13,19 @@ defmodule L1jCore.Application do
       L1jCore.World.Registry,
       # NPC name table (Registry) — used by NPC via-tuple
       L1jCore.NPCRegistry,
+      # Character name table (Registry) — used by Character via-tuple
+      L1jCore.CharacterRegistry,
       # AOI Grid — entity spatial partitioning (32px cells).
       L1jCore.World.AOIGrid,
       # Game loop ticker — drives all simulation steps
       L1jCore.World.Ticker
     ]
+
+    children =
+      case Application.get_env(:l1j_core, :cluster_topology, []) do
+        [] -> base_children
+        topology -> [{Cluster.Supervisor, topology} | base_children]
+      end
 
     opts = [strategy: :one_for_one, name: L1jCore.Supervisor]
     Supervisor.start_link(children, opts)

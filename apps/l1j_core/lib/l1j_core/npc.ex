@@ -4,20 +4,47 @@ defmodule L1jCore.NPC do
 
   Each NPC is a lightweight Elixir process holding state
   (position, hp, target, behavior state, …). The world ticker
-  invokes `step/2` on a cadence appropriate to the NPC's
-  `tick_rate_ms`.
+  invokes `step/2` on a 1 Hz cadence (configurable per NPC).
 
-  Behaviors are intentionally tiny here — just enough to demonstrate
-  integration with the AOI Grid and PubSub broadcast. The full AI
-  FSM (idle → patrol → aggro → combat → flee) lands in a later
-  milestone.
+  Behavior is delegated to `L1jCore.NPC.AI` which returns the next
+  FSM state plus a list of events. The NPC then mutates state and
+  emits PubSub broadcasts.
   """
 
   use GenServer
 
+  alias L1jCore.NPC.AI
+  alias L1jCore.World.AOIGrid
+  alias L1jCore.World.Registry
   alias Phoenix.PubSub
 
   require Logger
+
+  @type id :: String.t()
+  @type ai_state :: :idle | :patrol | :aggro | :combat | :flee | :dead
+  @type event ::
+          {:broadcast, atom(), term()}
+          | {:transition, ai_state()}
+          | {:target, id() | nil}
+          | {:attack, id(), id(), non_neg_integer()}
+          | {:regen, non_neg_integer()}
+
+  @type t :: %__MODULE__{
+          id: id(),
+          name: String.t(),
+          x: float(),
+          y: float(),
+          hp: non_neg_integer(),
+          max_hp: non_neg_integer(),
+          speed: float(),
+          tick_rate_ms: pos_integer(),
+          ai_state: ai_state(),
+          target: id() | nil,
+          patrol_home_x: float() | nil,
+          patrol_home_y: float() | nil,
+          patrol_dx: float(),
+          patrol_dy: float()
+        }
 
   defstruct [
     :id,
@@ -26,13 +53,19 @@ defmodule L1jCore.NPC do
     :y,
     :hp,
     :max_hp,
+    :speed,
     :tick_rate_ms,
     :ai_state,
-    :target
+    :target,
+    :patrol_home_x,
+    :patrol_home_y,
+    :patrol_dx,
+    :patrol_dy
   ]
 
   @default_ai_state :idle
   @default_tick_rate 1000
+  @default_speed 4.0
 
   # API --------------------------------------------------------------------
 
@@ -51,16 +84,21 @@ defmodule L1jCore.NPC do
   end
 
   def get(id) do
-    pid = L1jCore.World.Registry.lookup_npc(id)
+    pid = Registry.lookup_npc(id)
     if pid, do: GenServer.call(pid, :snapshot), else: nil
   end
 
   def step(id, delta_ms \\ 0) do
-    pid = L1jCore.World.Registry.lookup_npc(id)
+    pid = Registry.lookup_npc(id)
     if pid, do: GenServer.cast(pid, {:step, delta_ms})
   end
 
-  defp via(id), do: {:via, Registry, {L1jCore.NPCRegistry, id}}
+  def damage(id, amount) do
+    pid = Registry.lookup_npc(id)
+    if pid, do: GenServer.cast(pid, {:damage, amount})
+  end
+
+  defp via(id), do: {:via, Elixir.Registry, {L1jCore.NPCRegistry, id}}
 
   # GenServer --------------------------------------------------------------
 
@@ -69,17 +107,28 @@ defmodule L1jCore.NPC do
     state = %__MODULE__{
       id: Keyword.fetch!(opts, :id),
       name: Keyword.get(opts, :name, "mob"),
-      x: Keyword.get(opts, :x, 100),
-      y: Keyword.get(opts, :y, 100),
+      x: Keyword.get(opts, :x, 100) * 1.0,
+      y: Keyword.get(opts, :y, 100) * 1.0,
       hp: Keyword.get(opts, :hp, 50),
       max_hp: Keyword.get(opts, :max_hp, 50),
+      speed: Keyword.get(opts, :speed, @default_speed),
       tick_rate_ms: Keyword.get(opts, :tick_rate_ms, @default_tick_rate),
       ai_state: @default_ai_state,
-      target: nil
+      target: nil,
+      patrol_home_x: Keyword.get(opts, :patrol_home_x),
+      patrol_home_y: Keyword.get(opts, :patrol_home_y),
+      patrol_dx: 1.0,
+      patrol_dy: 0.0
     }
 
-    L1jCore.World.Registry.register_npc(state.id, self())
-    L1jCore.World.AOIGrid.put(%{id: state.id, x: state.x, y: state.y, hp: state.hp})
+    state = %{
+      state
+      | patrol_home_x: state.patrol_home_x || state.x,
+        patrol_home_y: state.patrol_home_y || state.y
+    }
+
+    Registry.register_npc(state.id, self())
+    AOIGrid.put(%{id: state.id, x: state.x, y: state.y, hp: state.hp})
 
     {:ok, state}
   end
@@ -88,35 +137,70 @@ defmodule L1jCore.NPC do
   def handle_call(:snapshot, _from, state), do: {:reply, state, state}
 
   @impl true
-  def handle_cast({:step, _delta_ms}, %{ai_state: :idle} = state) do
-    # Cheap idle: small random jitter so the mob doesn't look frozen.
-    dx = :rand.uniform(3) - 2
-    dy = :rand.uniform(3) - 2
-    state = move(state, dx, dy)
-    broadcast_position(state)
-    {:noreply, state}
+  def handle_cast({:step, delta_ms}, state) do
+    if state.ai_state == :dead do
+      {:noreply, state}
+    else
+      {next_state, dx, dy, events} = AI.step(state, delta_ms)
+
+      state =
+        state
+        |> Map.update!(:x, &(&1 + dx))
+        |> Map.update!(:y, &(&1 + dy))
+        |> Map.put(:ai_state, next_state)
+        |> apply_events(events)
+
+      AOIGrid.put(%{id: state.id, x: state.x, y: state.y, hp: state.hp})
+      PubSub.broadcast(L1j.PubSub, "world:npc_moves", {:npc_moved, state.id, state.x, state.y})
+
+      {:noreply, state}
+    end
   end
 
-  def handle_cast({:step, _delta_ms}, state) do
-    # Other states fall through to idle for now.
-    handle_cast({:step, 0}, %{state | ai_state: :idle})
+  def handle_cast({:damage, amount}, state) do
+    if state.ai_state == :dead do
+      {:noreply, state}
+    else
+      new_hp = max(0, state.hp - amount)
+      state = %{state | hp: new_hp}
+
+      PubSub.broadcast(L1j.PubSub, "world:npc_damage", {:npc_damaged, state.id, new_hp})
+
+      state =
+        if new_hp == 0 do
+          %__MODULE__{state | ai_state: :dead}
+        else
+          state
+        end
+
+      {:noreply, state}
+    end
   end
 
   @impl true
   def terminate(_reason, state) do
-    L1jCore.World.Registry.unregister_npc(state.id)
-    L1jCore.World.AOIGrid.delete(state.id)
+    Registry.unregister_npc(state.id)
+    AOIGrid.delete(state.id)
     :ok
   end
 
   # Internals --------------------------------------------------------------
 
-  defp move(state, dx, dy) do
-    %{state | x: state.x + dx * 1.0, y: state.y + dy * 1.0}
+  defp apply_events(state, []), do: state
+
+  defp apply_events(state, [{:transition, _new_state} | rest]) do
+    apply_events(state, rest)
   end
 
-  defp broadcast_position(state) do
-    L1jCore.World.AOIGrid.put(%{id: state.id, x: state.x, y: state.y, hp: state.hp})
-    PubSub.broadcast(L1j.PubSub, "world:npc_moves", {:npc_moved, state.id, state.x, state.y})
+  defp apply_events(state, [{:target, target} | rest]) do
+    apply_events(%{state | target: target}, rest)
+  end
+
+  defp apply_events(state, [{:regen, max} | rest]) do
+    apply_events(%{state | hp: max}, rest)
+  end
+
+  defp apply_events(state, [_other | rest]) do
+    apply_events(state, rest)
   end
 end

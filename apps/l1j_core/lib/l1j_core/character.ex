@@ -1,0 +1,205 @@
+defmodule L1jCore.Character do
+  @moduledoc """
+  Player character GenServer.
+
+  One process per logged-in PC. Owns:
+  * position (x, y)
+  * hp / max_hp / mp
+  * inventory
+  * target (NPC being attacked)
+
+  All mutations go through `handle_*` callbacks so the AOIGrid entity
+  record stays in sync with the in-process state. PubSub broadcasts
+  fire for every state change so LiveViews can refresh.
+
+  In this demo we keep state in-memory only — `L1jPersistence.Repo`
+  is the integration point for saving to Postgres later.
+  """
+
+  use GenServer
+
+  alias L1jCore.Inventory
+  alias L1jCore.World.AOIGrid
+  alias L1jCore.World.Registry
+  alias Phoenix.PubSub
+
+  require Logger
+
+  @type id :: String.t()
+
+  @type t :: %__MODULE__{
+          id: id(),
+          name: String.t(),
+          x: float(),
+          y: float(),
+          hp: non_neg_integer(),
+          max_hp: non_neg_integer(),
+          mp: non_neg_integer(),
+          max_mp: non_neg_integer(),
+          level: pos_integer(),
+          target: String.t() | nil,
+          inventory: list(Inventory.item())
+        }
+
+  defstruct id: nil,
+            name: nil,
+            x: 0.0,
+            y: 0.0,
+            hp: 100,
+            max_hp: 100,
+            mp: 50,
+            max_mp: 50,
+            level: 1,
+            target: nil,
+            inventory: []
+
+  # API --------------------------------------------------------------------
+
+  def start_link(opts) do
+    id = Keyword.fetch!(opts, :id)
+    GenServer.start_link(__MODULE__, opts, name: via(id))
+  end
+
+  def child_spec(opts) do
+    %{
+      id: Keyword.fetch!(opts, :id),
+      start: {__MODULE__, :start_link, [opts]},
+      type: :worker,
+      restart: :temporary
+    }
+  end
+
+  def get(id) do
+    pid = Registry.lookup_pc(id)
+    if pid, do: GenServer.call(pid, :snapshot), else: nil
+  end
+
+  def move(id, dx, dy) do
+    pid = Registry.lookup_pc(id)
+    if pid, do: GenServer.cast(pid, {:move, dx, dy})
+  end
+
+  def damage(id, amount) do
+    pid = Registry.lookup_pc(id)
+    if pid, do: GenServer.cast(pid, {:damage, amount})
+  end
+
+  def equip(id, item) do
+    pid = Registry.lookup_pc(id)
+    if pid, do: GenServer.call(pid, {:equip, item})
+  end
+
+  def set_target(id, target) do
+    pid = Registry.lookup_pc(id)
+    if pid, do: GenServer.cast(pid, {:target, target})
+  end
+
+  defp via(id), do: {:via, Elixir.Registry, {L1jCore.CharacterRegistry, id}}
+
+  # GenServer --------------------------------------------------------------
+
+  @impl true
+  def init(opts) do
+    state = %__MODULE__{
+      id: Keyword.fetch!(opts, :id),
+      name: Keyword.get(opts, :name, "Player"),
+      x: Keyword.get(opts, :x, 512) * 1.0,
+      y: Keyword.get(opts, :y, 384) * 1.0,
+      hp: Keyword.get(opts, :hp, 100),
+      max_hp: Keyword.get(opts, :max_hp, 100),
+      mp: Keyword.get(opts, :mp, 50),
+      max_mp: Keyword.get(opts, :max_mp, 50),
+      level: Keyword.get(opts, :level, 1),
+      inventory: Inventory.new()
+    }
+
+    Registry.register_pc(state.id, self())
+    sync_aoi(state)
+    broadcast_spawn(state)
+    {:ok, state}
+  end
+
+  @impl true
+  def handle_call(:snapshot, _from, state), do: {:reply, state, state}
+
+  def handle_call({:equip, item}, _from, state) do
+    case Inventory.equip(state.inventory, item) do
+      {:ok, inv} ->
+        state = %{state | inventory: inv}
+        sync_aoi(state)
+        broadcast_inventory(state)
+        {:reply, {:ok, state}, state}
+
+      error ->
+        {:reply, error, state}
+    end
+  end
+
+  @impl true
+  def handle_cast({:move, dx, dy}, state) do
+    state = %{state | x: state.x + dx * 1.0, y: state.y + dy * 1.0}
+    sync_aoi(state)
+    PubSub.broadcast(L1j.PubSub, "world:pc_moves", {:pc_moved, state.id, state.x, state.y})
+    {:noreply, state}
+  end
+
+  def handle_cast({:damage, amount}, state) do
+    new_hp = max(0, state.hp - amount)
+    state = %{state | hp: new_hp}
+    sync_aoi(state)
+    PubSub.broadcast(L1j.PubSub, "world:pc_damage", {:pc_damaged, state.id, new_hp})
+    {:noreply, state}
+  end
+
+  def handle_cast({:target, target}, state) do
+    state = %{state | target: target}
+    {:noreply, state}
+  end
+
+  @impl true
+  def terminate(_reason, state) do
+    Registry.unregister_pc(state.id)
+    AOIGrid.delete(state.id)
+    PubSub.broadcast(L1j.PubSub, "world:pc_leaves", {:pc_left, state.id})
+    :ok
+  end
+
+  # Internals --------------------------------------------------------------
+
+  defp sync_aoi(state) do
+    AOIGrid.put(%{
+      id: state.id,
+      x: state.x,
+      y: state.y,
+      hp: state.hp,
+      max_hp: state.max_hp,
+      level: state.level,
+      attack_power: Inventory.attack_power(state.inventory),
+      defense: Inventory.defense(state.inventory)
+    })
+  end
+
+  defp broadcast_spawn(state) do
+    PubSub.broadcast(L1j.PubSub, "world:pc_joins", {:pc_joined, snapshot(state)})
+  end
+
+  defp broadcast_inventory(state) do
+    PubSub.broadcast(L1j.PubSub, "world:pc_inventory", {:pc_inventory, state.id, state.inventory})
+  end
+
+  defp snapshot(state) do
+    %{
+      id: state.id,
+      name: state.name,
+      x: state.x,
+      y: state.y,
+      hp: state.hp,
+      max_hp: state.max_hp,
+      mp: state.mp,
+      max_mp: state.max_mp,
+      level: state.level,
+      target: state.target,
+      inventory: state.inventory
+    }
+  end
+end

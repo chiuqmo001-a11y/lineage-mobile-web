@@ -25,6 +25,7 @@ defmodule L1jCore.MixProject do
   defp deps do
     [
       {:phoenix_pubsub, "~> 2.2"},
+      {:libcluster, "~> 3.3"},
       {:l1j_persistence, in_umbrella: true}
     ]
   end
