@@ -1,0 +1,37 @@
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: l1j_web_dev
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - l1j_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  web:
+    build: .
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@db:5432/l1j_web_dev
+      SECRET_KEY_BASE: ${SECRET_KEY_BASE:-$(openssl rand -base64 64)}
+      PORT: "4000"
+    ports:
+      - "4000:4000"
+    depends_on:
+      db:
+        condition: service_healthy
+    command:
+      - bin/l1j
+      - eval
+      - "Application.ensure_all_started(:l1j_persistence); L1jPersistence.Repo.start_link(name: L1jPersistence.Repo)"
+
+volumes:
+  l1j_pg_data:

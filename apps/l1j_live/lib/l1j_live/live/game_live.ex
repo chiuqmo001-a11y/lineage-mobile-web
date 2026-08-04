@@ -13,44 +13,66 @@ defmodule L1jLive.GameLive do
 
   @impl true
   def mount(_params, _session, socket) do
-    id = "pc_" <> Integer.to_string(:rand.uniform(10_000))
+    id = new_character_id()
+    {:ok, _} = ensure_character(id)
 
-    # Create a real Character GenServer for this PC so that
-    # equip/move/damage go through validated state changes.
-    case L1jCore.Character.start_link(id: id, x: 512, y: 384, name: "you") do
-      {:ok, _pid} -> :ok
-      {:error, {:already_started, _pid}} -> :ok
-    end
-
-    if connected?(socket) do
-      PubSub.subscribe(L1j.PubSub, "world:tick")
-      PubSub.subscribe(L1j.PubSub, "world:moves")
-      PubSub.subscribe(L1j.PubSub, "world:npc_moves")
-      PubSub.subscribe(L1j.PubSub, "world:pc_moves")
-      PubSub.subscribe(L1j.PubSub, "world:pc_damage")
-      PubSub.subscribe(L1j.PubSub, "world:npc_damage")
-    end
-
+    if connected?(socket), do: subscribe_topics(socket)
     char = L1jCore.Character.get(id)
-
-    entities =
-      if char do
-        snapshot_to_entity(char)
-      else
-        %{id => %{id: id, name: "you", x: 512.0, y: 384.0, color: "#22c55e"}}
-      end
 
     {:ok,
      assign(socket,
        character_id: id,
-       entities: entities,
+       entities: entity_from_char(char),
        self_id: id,
        tick: 0,
-       hp: (char && char.hp) || 100,
-       max_hp: (char && char.max_hp) || 100,
-       level: (char && char.level) || 1
+       hp: char_hp(char),
+       max_hp: char_max_hp(char),
+       level: char_level(char)
      )}
   end
+
+  defp new_character_id, do: "pc_" <> Integer.to_string(:rand.uniform(10_000))
+
+  defp ensure_character(id) do
+    case L1jCore.Character.start_link(id: id, x: 512, y: 384, name: "you") do
+      {:ok, _pid} -> {:ok, :ok}
+      {:error, {:already_started, _pid}} -> {:ok, :ok}
+    end
+  end
+
+  defp subscribe_topics(socket) do
+    PubSub.subscribe(L1j.PubSub, "world:tick")
+    PubSub.subscribe(L1j.PubSub, "world:moves")
+    PubSub.subscribe(L1j.PubSub, "world:npc_moves")
+    PubSub.subscribe(L1j.PubSub, "world:pc_moves")
+    PubSub.subscribe(L1j.PubSub, "world:pc_damage")
+    PubSub.subscribe(L1j.PubSub, "world:npc_damage")
+    socket
+  end
+
+  defp entity_from_char(nil), do: %{}
+
+  defp entity_from_char(char) do
+    %{
+      char.id => %{
+        id: char.id,
+        name: char.name,
+        x: char.x,
+        y: char.y,
+        color: "#22c55e",
+        hp: char.hp
+      }
+    }
+  end
+
+  defp char_hp(nil), do: 100
+  defp char_hp(char), do: char.hp
+
+  defp char_max_hp(nil), do: 100
+  defp char_max_hp(char), do: char.max_hp
+
+  defp char_level(nil), do: 1
+  defp char_level(char), do: char.level
 
   @impl true
   def handle_event("move", %{"dx" => dx, "dy" => dy}, socket) do
@@ -128,19 +150,6 @@ defmodule L1jLive.GameLive do
   end
 
   def handle_info(_msg, socket), do: {:noreply, socket}
-
-  defp snapshot_to_entity(char) do
-    %{
-      char.id => %{
-        id: char.id,
-        name: char.name,
-        x: char.x,
-        y: char.y,
-        color: "#22c55e",
-        hp: char.hp
-      }
-    }
-  end
 
   @impl true
   def render(assigns) do

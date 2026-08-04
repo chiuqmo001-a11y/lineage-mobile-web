@@ -1,17 +1,13 @@
 defmodule L1jPersistence.Repo do
   @moduledoc """
-  Ecto Repo for PostgreSQL.
+  Ecto Repo backed by PostgreSQL.
 
-  Currently a stub — Ecto will be added when the database is provisioned.
-  All persistence flows use this module so swapping in Ecto is a one-line change.
+  Connection settings come from `config :l1j_persistence, L1jPersistence.Repo`
+  (see `config/persistence.exs`) and can be overridden by the standard
+  `DATABASE_URL` environment variable when running in release mode.
   """
 
-  @doc "Stub: returns {:ok, nil} for now. Replace with Ecto.Repo behavior later."
-  def child_spec(_args) do
-    %{
-      id: __MODULE__,
-      start: {Agent, :start_link, [fn -> :ok end, [name: __MODULE__]]},
-      type: :worker
-    }
-  end
+  use Ecto.Repo,
+    otp_app: :l1j_persistence,
+    adapter: Ecto.Adapters.Postgres
 end

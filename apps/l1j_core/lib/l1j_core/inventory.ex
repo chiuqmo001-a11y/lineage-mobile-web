@@ -57,26 +57,27 @@ defmodule L1jCore.Inventory do
     end
   end
 
+  defp compute_stat(inventory, slots, field) do
+    inventory
+    |> Enum.filter(fn item -> not is_nil(item.id) and item.slot in slots end)
+    |> Enum.map(&(&1[field] || 0))
+    |> Enum.sum()
+  end
+
   @doc """
   Compute the total attack_power from equipped weapon/amulet/ring.
   """
   @spec attack_power(list()) :: non_neg_integer()
   def attack_power(inventory) do
-    inventory
-    |> Enum.filter(& &1.id)
-    |> Enum.filter(&(&1.slot in [:weapon, :amulet, :ring]))
-    |> Enum.map(&(&1[:attack_power] || 0))
-    |> Enum.sum()
+    compute_stat(inventory, [:weapon, :amulet, :ring], :attack_power)
   end
 
-  @doc "Compute total defense from equipped armor slots."
+  @doc """
+  Compute total defense from equipped armor slots.
+  """
   @spec defense(list()) :: non_neg_integer()
   def defense(inventory) do
-    inventory
-    |> Enum.filter(& &1.id)
-    |> Enum.filter(&(&1.slot in [:head, :body, :shield, :belt]))
-    |> Enum.map(&(&1[:defense] || 0))
-    |> Enum.sum()
+    compute_stat(inventory, [:head, :body, :shield, :belt], :defense)
   end
 
   @doc "Return the equipped item in a given slot (or empty map)."

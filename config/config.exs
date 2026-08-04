@@ -18,6 +18,9 @@ config :l1j_live, L1jLive.Endpoint,
 # Persistence — Ecto Repo
 import_config "persistence.exs"
 
+# Tell ecto where to find Repos
+config :l1j_persistence, ecto_repos: [L1jPersistence.Repo]
+
 # Cluster topology (libcluster)
 import_config "cluster.exs"
 

@@ -25,20 +25,23 @@ defmodule L1jPersistence.MixProject do
 
   defp deps do
     [
-      # Ecto + Postgres will be added when DB is provisioned.
-      # {:ecto, "~> 3.13"},
-      # {:ecto_sql, "~> 3.13"},
-      # {:postgrex, "~> 0.20"},
+      {:ecto, "~> 3.13"},
+      {:ecto_sql, "~> 3.13"},
+      {:postgrex, "~> 0.20"},
       {:telemetry, "~> 1.0"}
     ]
   end
 
   defp aliases do
     [
-      setup: ["deps.get"]
-      # "ecto.setup": ["ecto.create", "ecto.migrate", "run priv/repo/seeds.exs"],
-      # "ecto.reset": ["ecto.drop", "ecto.setup"],
-      # test: ["ecto.create --quiet", "ecto.migrate --quiet", "test"]
+      setup: ["deps.get"],
+      "ecto.setup": ["ecto.create", "ecto.migrate", "run priv/repo/seeds.exs"],
+      "ecto.reset": ["ecto.drop", "ecto.setup"],
+      # `test` does NOT auto-`ecto.create`. Tests that touch the DB
+      # should run `mix ecto.create && mix ecto.migrate` first, or
+      # use the `db:test` alias (below) which does both.
+      test: ["test"],
+      "db:test": ["ecto.create --quiet", "ecto.migrate --quiet", "test"]
     ]
   end
 end

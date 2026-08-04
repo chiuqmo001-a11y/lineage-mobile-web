@@ -9,6 +9,12 @@ defmodule L1jCore.NPC do
   Behavior is delegated to `L1jCore.NPC.AI` which returns the next
   FSM state plus a list of events. The NPC then mutates state and
   emits PubSub broadcasts.
+
+  Combat: when AI emits an `:attack` event, the NPC looks up the
+  target in the AOI Grid, computes damage via `L1jCore.Combat`,
+  and routes the result to either `L1jCore.Character.damage/2`
+  (if target id starts with `"pc_"`) or a generic npc_damage
+  PubSub broadcast.
   """
 
   use GenServer
@@ -67,7 +73,7 @@ defmodule L1jCore.NPC do
   @default_tick_rate 1000
   @default_speed 4.0
 
-  # API --------------------------------------------------------------------
+  # ─── API ──────────────────────────────────────────────────────────────────
 
   def start_link(opts) do
     id = Keyword.fetch!(opts, :id)
@@ -85,22 +91,25 @@ defmodule L1jCore.NPC do
 
   def get(id) do
     pid = Registry.lookup_npc(id)
+
     if pid, do: GenServer.call(pid, :snapshot), else: nil
   end
 
   def step(id, delta_ms \\ 0) do
     pid = Registry.lookup_npc(id)
+
     if pid, do: GenServer.cast(pid, {:step, delta_ms})
   end
 
   def damage(id, amount) do
     pid = Registry.lookup_npc(id)
+
     if pid, do: GenServer.cast(pid, {:damage, amount})
   end
 
   defp via(id), do: {:via, Elixir.Registry, {L1jCore.NPCRegistry, id}}
 
-  # GenServer --------------------------------------------------------------
+  # ─── GenServer ─────────────────────────────────────────────────────────────
 
   @impl true
   def init(opts) do
@@ -153,7 +162,10 @@ defmodule L1jCore.NPC do
       AOIGrid.put(%{id: state.id, x: state.x, y: state.y, hp: state.hp})
       PubSub.broadcast(L1j.PubSub, "world:npc_moves", {:npc_moved, state.id, state.x, state.y})
 
-      {:noreply, state}
+      case maybe_apply_attack(state, events) do
+        :ok -> {:noreply, state}
+        new_state when is_map(new_state) -> {:noreply, new_state}
+      end
     end
   end
 
@@ -184,7 +196,7 @@ defmodule L1jCore.NPC do
     :ok
   end
 
-  # Internals --------------------------------------------------------------
+  # ─── Internals ─────────────────────────────────────────────────────────────
 
   defp apply_events(state, []), do: state
 
@@ -202,5 +214,47 @@ defmodule L1jCore.NPC do
 
   defp apply_events(state, [_other | rest]) do
     apply_events(state, rest)
+  end
+
+  # Route an `:attack` event into a damage broadcast. Returns
+  # either `:ok` (no state change needed) or a new state map.
+  defp maybe_apply_attack(state, events) do
+    case find_attack_event(events) do
+      {:attack, _npc_id, target_id, _damage} ->
+        target = AOIGrid.nearby(state.x, state.y) |> Enum.find(&(&1.id == target_id))
+
+        case target do
+          nil -> :ok
+          target -> route_attack(target_id, target)
+        end
+
+      nil ->
+        :ok
+    end
+  end
+
+  defp find_attack_event(events) do
+    Enum.find(events, fn e -> match?({:attack, _, _, _}, e) end)
+  end
+
+  defp route_attack(target_id, target) do
+    {dmg, _crit, new_hp, _dead} =
+      L1jCore.Combat.npc_attack_pc(
+        %{attack_power: 5, damage_variance: 3},
+        target
+      )
+
+    if String.starts_with?(target_id, "pc_") do
+      L1jCore.Character.damage(target_id, dmg)
+      :ok
+    else
+      PubSub.broadcast(
+        L1j.PubSub,
+        "world:npc_damage",
+        {:npc_damaged, target_id, new_hp}
+      )
+
+      :ok
+    end
   end
 end

@@ -40,23 +40,25 @@ defmodule L1jCore.NPC.AI do
   # ─── State transitions ────────────────────────────────────────────────────
 
   defp idle(npc, _delta_ms, opts) do
-    if low_hp?(npc) do
-      {:flee, 0.0, 0.0, [{:broadcast, :hp_changed, npc.id, npc.hp}]}
-    else
-      case nearest_pc_within(npc, @aggro_radius) do
-        nil ->
-          # Sit still. Sometimes transition to patrol.
-          if :rand.uniform() < Keyword.get(opts, :idle_to_patrol_chance, 0.3) do
-            {dx, dy} = random_direction()
-            {:patrol, dx, dy, [{:transition, :patrol}]}
-          else
-            {:idle, 0.0, 0.0, []}
-          end
+    cond do
+      low_hp?(npc) ->
+        {:flee, 0.0, 0.0, [{:broadcast, :hp_changed, npc.id, npc.hp}]}
 
-        pc ->
-          {:aggro, 0.0, 0.0,
-           [{:transition, :aggro}, {:target, pc.id}, {:broadcast, :aggro, npc.id, pc.id}]}
-      end
+      pc = nearest_pc_within(npc, @aggro_radius) ->
+        {:aggro, 0.0, 0.0,
+         [{:transition, :aggro}, {:target, pc.id}, {:broadcast, :aggro, npc.id, pc.id}]}
+
+      true ->
+        handle_idle_wander(npc, opts)
+    end
+  end
+
+  defp handle_idle_wander(_npc, opts) do
+    if :rand.uniform() < Keyword.get(opts, :idle_to_patrol_chance, 0.3) do
+      {dx, dy} = random_direction()
+      {:patrol, dx, dy, [{:transition, :patrol}]}
+    else
+      {:idle, 0.0, 0.0, []}
     end
   end
 
@@ -142,9 +144,10 @@ defmodule L1jCore.NPC.AI do
 
   defp nearest_pc_within(npc, radius) do
     AOIGrid.nearby(npc.x, npc.y)
-    |> Enum.filter(&(&1.id != npc.id))
-    |> Enum.filter(&String.starts_with?(&1.id, "pc_"))
-    |> Enum.filter(&(distance(npc, &1) <= radius))
+    |> Enum.filter(fn e ->
+      e.id != npc.id and String.starts_with?(e.id, "pc_") and
+        distance(npc, e) <= radius
+    end)
     |> Enum.min_by(&distance(npc, &1), fn -> nil end)
   end
 
