@@ -169,8 +169,57 @@ defmodule L1jCore.World.Seeder do
     }
   ]
 
+  # Test NPCs — fixed positions around the player's spawn (512, 384) so
+  # they are always inside the AOI grid window (~160 px radius) and
+  # visible to a player that just landed at the default spawn. These
+  # bypass `spawn_pos_for/1` (no random jitter) and use exact coords.
+  @test_npcs [
+    %{
+      id: "test_goblin",
+      name: "Test Goblin",
+      hp: 60,
+      attack_power: 12,
+      defense: 5,
+      xp: 28,
+      color: "#84CC16",
+      zone: :west_road,
+      x: 560.0,
+      y: 384.0
+    },
+    %{
+      id: "test_wolf",
+      name: "Test Wolf",
+      hp: 80,
+      attack_power: 14,
+      defense: 4,
+      xp: 35,
+      color: "#94A3B8",
+      zone: :west_road,
+      x: 512.0,
+      y: 432.0
+    },
+    %{
+      id: "test_slime",
+      name: "Test Slime",
+      hp: 25,
+      attack_power: 5,
+      defense: 2,
+      xp: 8,
+      color: "#7BD389",
+      zone: :west_road,
+      x: 464.0,
+      y: 384.0
+    }
+  ]
+
   @doc "Spawn the demo NPC roster. Idempotent — already-started NPCs are skipped."
   def seed! do
+    spawn_roster()
+    spawn_test_npcs!()
+    :ok
+  end
+
+  defp spawn_roster do
     for npc_template <- @roster do
       pos = spawn_pos_for(npc_template.zone)
 
@@ -179,6 +228,22 @@ defmodule L1jCore.World.Seeder do
         |> Map.put(:x, pos.x)
         |> Map.put(:y, pos.y)
         |> Enum.map(fn {k, v} -> {k, v} end)
+
+      case NPC.start_link(args) do
+        {:ok, _pid} -> :ok
+        {:error, {:already_started, _pid}} -> :ok
+      end
+    end
+  end
+
+  @doc """
+  Spawn the 3 test NPCs (fixed positions near the default player spawn
+  at (512, 384) in `:west_road`). Idempotent — already-started NPCs are
+  skipped. Safe to call from IEx without restarting the server.
+  """
+  def spawn_test_npcs! do
+    for npc_template <- @test_npcs do
+      args = Enum.map(npc_template, fn {k, v} -> {k, v} end)
 
       case NPC.start_link(args) do
         {:ok, _pid} -> :ok
