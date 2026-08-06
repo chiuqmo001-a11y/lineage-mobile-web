@@ -188,6 +188,32 @@ defmodule L1jLive.GameLive do
     assign(socket, log: log)
   end
 
+  # Award XP + items + log entry to the local PC after a kill.
+  defp apply_death_rewards(self_id, npc_id, drops, xp_reward, socket) do
+    L1jCore.Character.gain_xp(self_id, xp_reward)
+    add_drops_to_inventory(self_id, drops)
+
+    log_entry = "{#{npc_id}} dropped #{format_drops(drops)} (+#{xp_reward} XP)"
+    update_log(socket, log_entry)
+  end
+
+  defp add_drops_to_inventory(self_id, drops) do
+    for {item_id, n} <- drops do
+      add_single_drop(self_id, item_id, n)
+    end
+  end
+
+  defp add_single_drop(self_id, item_id, n) do
+    case L1jCore.Items.get(item_id) do
+      {:ok, template} ->
+        attrs = Map.merge(template, %{slot: Map.get(template, :slot, :bag_1), count: n})
+        L1jCore.Character.add_item(self_id, attrs)
+
+      :error ->
+        :ok
+    end
+  end
+
   defp character_inventory(id) do
     case L1jCore.Character.get(id) do
       nil -> []
@@ -323,36 +349,12 @@ defmodule L1jLive.GameLive do
   end
 
   def handle_info({:npc_died, npc_id, _x, _y, drops, xp_reward}, socket) do
-    self_id = socket.assigns.self_id
-    # Award XP to the local player if they're within range.
-    # (In a fuller system this would split among party members.)
     distance = distance_to(socket, npc_id) || 1_000.0
+    self_id = socket.assigns.self_id
 
     socket =
       if distance <= 1_500.0 do
-        L1jCore.Character.gain_xp(self_id, xp_reward)
-
-        # Add each drop item to the PC's inventory if defined.
-        # We look up the canonical item template so the PC gets
-        # the right slot/count fields (not just the id).
-        for {item_id, n} <- drops do
-          case L1jCore.Items.get(item_id) do
-            {:ok, template} ->
-              attrs =
-                Map.merge(template, %{slot: Map.get(template, :slot, :bag_1), count: n})
-
-              L1jCore.Character.add_item(self_id, attrs)
-
-            :error ->
-              :ok
-          end
-        end
-
-        log_entry =
-          "{#{npc_id}} dropped #{format_drops(drops)} (+#{xp_reward} XP)"
-
-        socket
-        |> update_log(log_entry)
+        apply_death_rewards(self_id, npc_id, drops, xp_reward, socket)
       else
         socket
       end
