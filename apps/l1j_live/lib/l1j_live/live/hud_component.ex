@@ -13,33 +13,32 @@ defmodule L1jLive.HUDComponent do
 
   @impl true
   def render(assigns) do
-    char = assigns.character
-
     assigns =
       assign(assigns,
-        name: char.name || "Anonymous",
-        level: char.level || 1,
-        hp: char.hp || 100,
-        max_hp: char.max_hp || 100,
-        mp: char.mp || 50,
-        max_mp: char.max_mp || 50,
-        hp_pct: pct(char.hp || 0, char.max_hp || 1),
-        mp_pct: pct(char.mp || 0, char.max_mp || 1),
-        exp_pct: pct(char.exp || 0, char.max_exp || 100),
-        display_name: display_name(char.name)
+        name: display_name(assigns.character.name),
+        level: assigns.character.level || 1,
+        hp: assigns.character.hp || 100,
+        max_hp: assigns.character.max_hp || 100,
+        mp: assigns.character.mp || 50,
+        max_mp: assigns.character.max_mp || 50,
+        hp_pct: pct(assigns.character.hp || 0, assigns.character.max_hp || 1),
+        mp_pct: pct(assigns.character.mp || 0, assigns.character.max_mp || 1),
+        exp_pct: pct(assigns.character.exp || 0, assigns.character.max_exp || 100)
       )
 
     ~H"""
     <div class="flex items-stretch gap-3">
       <.level_orb level={@level} />
-      <div class="flex-1 min-w-64">
-        <div class="gold-text font-bold text-sm mb-1">
-          {@display_name}
-        </div>
-        <.bar fill_class="hp-bar-fill" bg="#3A1F1F" pct={@hp_pct} label="HP" value={@hp} max={@max_hp} />
-        <.bar fill_class="mp-bar-fill" bg="#1A2A4A" pct={@mp_pct} label="MP" value={@mp} max={@max_mp} />
-        <.bar fill_class="exp-bar-fill" bg="#3A2818" pct={@exp_pct} label="" value={0} max={0} />
-      </div>
+      <.right_panel
+        name={@name}
+        hp_pct={@hp_pct}
+        hp={@hp}
+        max_hp={@max_hp}
+        mp_pct={@mp_pct}
+        mp={@mp}
+        max_mp={@max_mp}
+        exp_pct={@exp_pct}
+      />
     </div>
     """
   end
@@ -53,6 +52,28 @@ defmodule L1jLive.HUDComponent do
       style="background-image: url('/images/ui/level_orb.svg'); background-size: 100% 100%;"
     >
       Lv {@level}
+    </div>
+    """
+  end
+
+  attr(:name, :string, required: true)
+  attr(:hp, :integer, required: true)
+  attr(:max_hp, :integer, required: true)
+  attr(:hp_pct, :integer, required: true)
+  attr(:mp, :integer, required: true)
+  attr(:max_mp, :integer, required: true)
+  attr(:mp_pct, :integer, required: true)
+  attr(:exp_pct, :integer, required: true)
+
+  defp right_panel(assigns) do
+    ~H"""
+    <div class="flex-1 min-w-64">
+      <div class="gold-text font-bold text-sm mb-1">
+        {@name}
+      </div>
+      <.bar fill_class="hp-bar-fill" bg="#3A1F1F" pct={@hp_pct} label="HP" value={@hp} max={@max_hp} />
+      <.bar fill_class="mp-bar-fill" bg="#1A2A4A" pct={@mp_pct} label="MP" value={@mp} max={@max_mp} />
+      <.bar fill_class="exp-bar-fill" bg="#3A2818" pct={@exp_pct} label="" value={0} max={0} />
     </div>
     """
   end
