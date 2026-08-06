@@ -130,13 +130,17 @@ defmodule L1jLive.ChatBarComponent do
 
       <%!-- Chat log (scrollable, last 30 messages).
           phx-update is intentionally NOT "ignore" — LiveView MUST diff and
-          insert new entries here. The `flex-col-reverse` layout keeps the
-          newest message glued to the visual bottom, so scroll position is
-          preserved automatically when new entries are appended. --%>
+          insert new entries here. We use `flex-direction: column-reverse`
+          (inline style) so the newest entry sits at the visual bottom;
+          `margin-bottom: 4px` on each entry provides the inter-message gap.
+          Note: this project's CSS is hand-rolled — Tailwind utilities like
+          `flex-col-reverse`, `gap-y-1`, `break-words`, `tracking-wide`,
+          `pl-1` are NOT defined, so we use inline styles instead. --%>
       <div
         id="chat-log"
-        class="flex flex-col-reverse gap-y-1 overflow-y-auto px-2 py-1 text-[11px]"
+        class="flex overflow-y-auto px-2 py-1 text-[11px]"
         style="height: 160px;
+               flex-direction: column-reverse;
                border: 1px solid rgba(218,165,32,0.35);
                border-top: none;
                background:
@@ -148,12 +152,14 @@ defmodule L1jLive.ChatBarComponent do
                font-family: serif;"
       >
         <%= for entry <- @messages do %>
-          <div class="leading-tight">
+          <div style="margin-bottom: 4px; line-height: 1.25;">
             <% {prefix, prefix_color} = row_prefix(entry, @mode) %>
-            <div style={prefix_color} class="text-[10px] tracking-wide">{prefix}</div>
+            <div style={"#{prefix_color} font-size: 10px; letter-spacing: 0.025em;"}>
+              {prefix}
+            </div>
             <div
-              class={"#{msg_class(entry.type)} pl-1"}
-              style={msg_style(entry.type)}
+              class={"#{msg_class(entry.type)}"}
+              style={"#{msg_style(entry.type)} padding-left: 6px; overflow-wrap: anywhere;"}
             >{entry.msg}</div>
           </div>
         <% end %>
@@ -256,21 +262,16 @@ defmodule L1jLive.ChatBarComponent do
 
   # Per-type message body styling — gold for normal chat, blue for
   # whispers (incoming cyan, outgoing muted blue), green for system.
-  # Use `break-words` (overflow-wrap: anywhere) so long messages wrap
-  # to the next line inside the chat-log; we deliberately do NOT use
-  # `truncate` here because `white-space: nowrap` would force the text
-  # onto a single horizontal line and overflow the panel.
-  defp msg_class(:chat),
-    do: "break-words"
+  # Long-word wrapping is applied inline via `overflow-wrap: anywhere`
+  # in the template (the `break-words` Tailwind utility is not defined
+  # in this project's hand-rolled CSS).
+  defp msg_class(:chat), do: ""
 
-  defp msg_class(:whisper_in),
-    do: "break-words"
+  defp msg_class(:whisper_in), do: ""
 
-  defp msg_class(:whisper_out),
-    do: "break-words italic"
+  defp msg_class(:whisper_out), do: "italic"
 
-  defp msg_class(:system),
-    do: "break-words italic"
+  defp msg_class(:system), do: "italic"
 
   defp msg_style(:chat) do
     "color: #f1f5f9;"
