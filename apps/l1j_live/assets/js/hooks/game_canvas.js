@@ -70,8 +70,8 @@ export default {
     const w = this.viewWidth
     const h = this.viewHeight
 
-    // Dark border around the playable area.
-    ctx.fillStyle = "#1A0F08"
+    // Soft base (NOT pitch-black so the canvas doesn't feel like a void).
+    ctx.fillStyle = "#3A2818"
     ctx.fillRect(0, 0, w, h)
 
     // Compute tile offset based on camera (modulo tile size for repeat).
@@ -90,38 +90,75 @@ export default {
       for (let x = startX; x < endX; x += TILE) {
         const wx = camX - w / 2 + x
         const wy = camY - h / 2 + y
-        const variance = Math.sin(wx * 0.013 + wy * 0.011) * 8
-        ctx.fillStyle = `rgb(${138 + variance}, ${107 + variance / 2}, ${80 + variance / 3})`
+        // Bright dirt palette with sin-based variation.
+        const variance = Math.sin(wx * 0.013 + wy * 0.011) * 12
+        const r = Math.floor(170 + variance)
+        const g = Math.floor(128 + variance * 0.7)
+        const b = Math.floor(88 + variance * 0.5)
+        ctx.fillStyle = `rgb(${r}, ${g}, ${b})`
         ctx.fillRect(x, y, TILE, TILE)
-        ctx.fillStyle = "rgba(0, 0, 0, 0.12)"
+        // Bottom + right edge shadow for subtle 3D depth.
+        ctx.fillStyle = "rgba(0, 0, 0, 0.15)"
         ctx.fillRect(x, y + TILE - 4, TILE, 4)
         ctx.fillRect(x + TILE - 4, y, 4, TILE)
       }
     }
 
-    // Sparse grass tufts and stones — also camera-relative so they
-    // appear world-stable.
-    ctx.fillStyle = "#5C6B2A"
-    for (let i = 0; i < 50; i++) {
+    // Grass tufts — Lineage-style wind-swept blades.
+    // Drawn in two tones so they have highlights.
+    for (let i = 0; i < 90; i++) {
       const seed = i * 9973
       const wx = camX - w / 2 + ((seed * 137) % (w + 200)) - 100
       const wy = camY - h / 2 + ((seed * 211) % (h + 200)) - 100
       const sx = wx - camX + w / 2
       const sy = wy - camY + h / 2
       if (sx < -10 || sx > w + 10 || sy < -10 || sy > h + 10) continue
-      ctx.fillRect(sx, sy, 3, 6)
-      ctx.fillRect(sx + 4, sy + 2, 2, 5)
+
+      // Two blades per tuft, slightly different greens.
+      const tone = (i % 3)
+      const baseColor = tone === 0 ? "#5C8B3A" : tone === 1 ? "#6FA046" : "#4F7A2E"
+      const tipColor = "#8FBE5C"
+
+      // Back blade
+      ctx.fillStyle = baseColor
+      ctx.beginPath()
+      ctx.moveTo(sx, sy + 6)
+      ctx.lineTo(sx + 1, sy)
+      ctx.lineTo(sx + 2, sy + 6)
+      ctx.closePath()
+      ctx.fill()
+
+      // Front blade (slightly taller)
+      ctx.fillStyle = baseColor
+      ctx.beginPath()
+      ctx.moveTo(sx + 4, sy + 5)
+      ctx.lineTo(sx + 5, sy - 2)
+      ctx.lineTo(sx + 6, sy + 5)
+      ctx.closePath()
+      ctx.fill()
+
+      // Tiny highlight tip on the tallest blade
+      ctx.fillStyle = tipColor
+      ctx.fillRect(sx + 4, sy - 2, 1, 2)
     }
 
-    ctx.fillStyle = "#7A7A8A"
-    for (let i = 0; i < 20; i++) {
+    // Pebbles / small stones
+    ctx.fillStyle = "#9C9CAA"
+    for (let i = 0; i < 30; i++) {
       const seed = i * 6151
       const wx = camX - w / 2 + ((seed * 197) % (w + 100)) - 50
       const wy = camY - h / 2 + ((seed * 313) % (h + 100)) - 50
       const sx = wx - camX + w / 2
       const sy = wy - camY + h / 2
       if (sx < -5 || sx > w + 5 || sy < -5 || sy > h + 5) continue
-      ctx.fillRect(sx, sy, 5, 4)
+
+      // Small oval stone with subtle highlight.
+      ctx.fillStyle = "#9C9CAA"
+      ctx.beginPath()
+      ctx.ellipse(sx, sy, 4, 3, 0, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = "rgba(255, 255, 255, 0.25)"
+      ctx.fillRect(sx - 2, sy - 1, 2, 1)
     }
   },
 
@@ -162,28 +199,42 @@ export default {
 
     const isSelf = e.color === "#22c55e"
     const isNPC = e.color === "#f97316"
-    const r = 12
+    const r = 14
 
     if (isSelf) {
-      ctx.strokeStyle = "rgba(34, 197, 94, 0.4)"
-      ctx.lineWidth = 2
+      // Bright selection ring for the player.
+      ctx.strokeStyle = "rgba(34, 197, 94, 0.55)"
+      ctx.lineWidth = 3
       ctx.beginPath()
-      ctx.arc(sx, sy, r + 6, 0, Math.PI * 2)
+      ctx.arc(sx, sy, r + 7, 0, Math.PI * 2)
       ctx.stroke()
     }
 
-    ctx.fillStyle = "rgba(0, 0, 0, 0.5)"
+    // Drop shadow on the ground.
+    ctx.fillStyle = "rgba(0, 0, 0, 0.55)"
     ctx.beginPath()
-    ctx.ellipse(sx, sy + r, r * 0.9, r * 0.3, 0, 0, Math.PI * 2)
+    ctx.ellipse(sx, sy + r + 2, r * 1.1, r * 0.35, 0, 0, Math.PI * 2)
     ctx.fill()
 
-    ctx.fillStyle = e.color || "#9333ea"
+    // Body (radial gradient for depth).
+    const grad = ctx.createRadialGradient(sx - 4, sy - 4, 2, sx, sy, r)
+    grad.addColorStop(0, this.lightenColor(e.color || "#9333ea", 0.3))
+    grad.addColorStop(1, e.color || "#9333ea")
+    ctx.fillStyle = grad
     ctx.beginPath()
     ctx.arc(sx, sy, r, 0, Math.PI * 2)
     ctx.fill()
 
-    ctx.strokeStyle = isNPC ? "#7C2D12" : "#166534"
-    ctx.lineWidth = 2
+    // Strong dark outline.
+    ctx.strokeStyle = isSelf ? "#14532d" : (isNPC ? "#7C2D12" : "#1F2937")
+    ctx.lineWidth = 2.5
+    ctx.stroke()
+
+    // Inner highlight ring for that classic "shiny sphere" feel.
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.25)"
+    ctx.lineWidth = 1.2
+    ctx.beginPath()
+    ctx.arc(sx, sy, r - 3, 0, Math.PI * 2)
     ctx.stroke()
 
     if (e.name && e.name !== id) {
@@ -218,5 +269,18 @@ export default {
       ctx.fillStyle = pct > 0.5 ? "#22c55e" : pct > 0.25 ? "#FBBF24" : "#EF4444"
       ctx.fillRect(bx, by, bw * pct, 3)
     }
+  },
+
+  // Convert a hex color (#RRGGBB) to a lighter shade by `amount` (0..1).
+  lightenColor(hex, amount) {
+    const m = hex.match(/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i)
+    if (!m) return hex
+    const r = parseInt(m[1], 16)
+    const g = parseInt(m[2], 16)
+    const b = parseInt(m[3], 16)
+    const lr = Math.min(255, Math.floor(r + (255 - r) * amount))
+    const lg = Math.min(255, Math.floor(g + (255 - g) * amount))
+    const lb = Math.min(255, Math.floor(b + (255 - b) * amount))
+    return `rgb(${lr}, ${lg}, ${lb})`
   }
 }

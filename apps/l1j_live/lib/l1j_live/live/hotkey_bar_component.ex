@@ -14,7 +14,7 @@ defmodule L1jLive.HotkeyBarComponent do
   def render(assigns) do
     ~H"""
     <div class="gold-frame p-1">
-      <div class="grid grid-cols-4 gap-1">
+      <div class="grid grid-cols-4 gap-0.5">
         <%= for {f, idx} <- [
               {"F1", 1}, {"F2", 2}, {"F3", 3}, {"F4", 4},
               {"F5", 5}, {"F6", 6}, {"F7", 7}, {"F8", 8},
@@ -22,11 +22,11 @@ defmodule L1jLive.HotkeyBarComponent do
             ] do %>
           <button
             type="button"
-            class="w-9 h-9 gold-text text-[10px] flex flex-col items-center justify-center hover:bg-yellow-900/30 rounded transition"
+            class="w-7 h-7 gold-text text-[9px] flex flex-col items-center justify-center hover:bg-yellow-900/30 rounded transition"
             title="Assign item to {f}"
           >
             <span class="font-bold leading-none">{f}</span>
-            <span class="text-[8px] opacity-60 mt-0.5">{idx}</span>
+            <span class="text-[7px] opacity-60">{idx}</span>
           </button>
         <% end %>
       </div>

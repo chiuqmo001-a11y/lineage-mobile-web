@@ -1,28 +1,43 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
   <defs>
-    <linearGradient id="grassGradient" cx="50%" cy="50%">
-      <stop offset="0%" stop-color="#7A8B3F"/>
-      <stop offset="100%" stop-color="#5C6B2A"/>
+    <linearGradient id="dirtBase" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#7A5A3A"/>
+      <stop offset="100%" stop-color="#5C3F26"/>
     </linearGradient>
   </defs>
-  <rect width="64" height="64" fill="#7A8B3F"/>
-  <g opacity="0.45">
-    <path d="M10 30 Q11 24 12 30" stroke="#3F4D1A" stroke-width="0.6" fill="none"/>
-    <path d="M22 18 Q23 12 24 18" stroke="#3F4D1A" stroke-width="0.6" fill="none"/>
-    <path d="M40 26 Q41 20 42 26" stroke="#3F4D1A" stroke-width="0.6" fill="none"/>
-    <path d="M48 38 Q49 32 50 38" stroke="#3F4D1A" stroke-width="0.6" fill="none"/>
-    <path d="M14 50 Q15 44 16 50" stroke="#3F4D1A" stroke-width="0.6" fill="none"/>
-    <path d="M28 56 Q29 50 30 56" stroke="#3F4D1A" stroke-width="0.6" fill="none"/>
-    <path d="M52 12 Q53 6 54 12" stroke="#3F4D1A" stroke-width="0.6" fill="none"/>
-    <path d="M8 42 Q9 36 10 42" stroke="#3F4D1A" stroke-width="0.6" fill="none"/>
-    <path d="M34 50 Q35 44 36 50" stroke="#3F4D1A" stroke-width="0.6" fill="none"/>
-    <path d="M58 28 Q59 22 60 28" stroke="#3F4D1A" stroke-width="0.6" fill="none"/>
+  <rect width="64" height="64" fill="url(#dirtBase)"/>
+
+  <!-- Tile edge shadow (subtle 3D) -->
+  <rect x="0" y="60" width="64" height="4" fill="rgba(0, 0, 0, 0.18)"/>
+  <rect x="60" y="0" width="4" height="64" fill="rgba(0, 0, 0, 0.10)"/>
+
+  <!-- Grass tufts (varied heights) -->
+  <g fill="#5C8B3A" opacity="0.85">
+    <path d="M10 28 Q10.6 22 11 28" stroke="#2D4A1A" stroke-width="0.4" fill="none"/>
+    <path d="M11 28 Q12 22 13 28" stroke="#2D4A1A" stroke-width="0.4" fill="none"/>
+    <path d="M30 14 Q31 8 32 14" stroke="#2D4A1A" stroke-width="0.4" fill="none"/>
+    <path d="M32 14 Q33 8 34 14" stroke="#2D4A1A" stroke-width="0.4" fill="none"/>
+    <path d="M50 32 Q51 26 52 32" stroke="#2D4A1A" stroke-width="0.4" fill="none"/>
+    <path d="M52 32 Q53 26 54 32" stroke="#2D4A1A" stroke-width="0.4" fill="none"/>
+    <path d="M20 48 Q21 42 22 48" stroke="#2D4A1A" stroke-width="0.4" fill="none"/>
+    <path d="M44 50 Q45 44 46 50" stroke="#2D4A1A" stroke-width="0.4" fill="none"/>
+    <path d="M8 50 Q9 44 10 50" stroke="#2D4A1A" stroke-width="0.4" fill="none"/>
+    <path d="M28 56 Q29 50 30 56" stroke="#2D4A1A" stroke-width="0.4" fill="none"/>
+    <path d="M58 12 Q59 6 60 12" stroke="#2D4A1A" stroke-width="0.4" fill="none"/>
   </g>
-  <g fill="#5C6B2A" opacity="0.5">
-    <circle cx="12" cy="20" r="1.5"/>
-    <circle cx="36" cy="14" r="1.2"/>
-    <circle cx="48" cy="50" r="1.4"/>
-    <circle cx="6" cy="46" r="1"/>
-    <circle cx="56" cy="44" r="1.3"/>
+
+  <!-- Pebbles / small stones -->
+  <g fill="#8C8C9A" opacity="0.7">
+    <ellipse cx="22" cy="20" rx="2" ry="1.2"/>
+    <ellipse cx="42" cy="44" rx="2.5" ry="1.5"/>
+    <ellipse cx="14" cy="38" rx="1.5" ry="1"/>
+    <ellipse cx="56" cy="22" rx="1.8" ry="1"/>
+  </g>
+
+  <!-- Subtle cracks -->
+  <g stroke="rgba(0, 0, 0, 0.15)" stroke-width="0.3" fill="none">
+    <path d="M16 20 L20 24"/>
+    <path d="M44 28 L48 32"/>
+    <path d="M8 44 L12 48"/>
   </g>
 </svg>

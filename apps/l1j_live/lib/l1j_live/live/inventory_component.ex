@@ -36,7 +36,7 @@ defmodule L1jLive.InventoryComponent do
   @impl true
   def render(assigns) do
     ~H"""
-    <div class="bg-slate-900 border border-slate-800 rounded-lg p-4 w-72">
+    <div class="bg-slate-900 border border-slate-800 rounded-lg p-3 w-56">
       <h3 class="text-sm font-bold text-slate-300 mb-3 uppercase tracking-wider">Inventory</h3>
 
       <%= if @error do %>
