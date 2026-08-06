@@ -155,7 +155,9 @@ defmodule L1jCore.Character do
 
   @impl true
   def handle_cast({:move, dx, dy}, state) do
-    state = %{state | x: state.x + dx * 1.0, y: state.y + dy * 1.0}
+    # 24px per arrow press — small enough to feel precise,
+    # large enough to make the camera scroll visible.
+    state = %{state | x: state.x + dx * 24.0, y: state.y + dy * 24.0}
     sync_aoi(state)
     PubSub.broadcast(L1j.PubSub, "world:pc_moves", {:pc_moved, state.id, state.x, state.y})
     {:noreply, state}

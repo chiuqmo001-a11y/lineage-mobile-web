@@ -6,8 +6,61 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Added
-- **`L1jCore.Persistence`** — ETS-backed persistence boundary for
-  character snapshots. `L1jCore.Character.terminate/2` now calls
+- **`L1jCore.World.Camera`** — pure-functional camera that always
+  centres on a target world coord. Supports `world_to_screen/3`,
+  `screen_to_world/3`, `follow/3` (clamped to world bounds),
+  `visible_rect/1`, `in_viewport?/3`. Used by the GameLive + JS
+  canvas hook to give a "character stays in the middle, world
+  scrolls underneath" feel.
+- **`L1jCore.World.CameraTest`** — 6 unit tests covering world
+  bounds clamping, follow, world↔screen round-trip,
+  `in_viewport?/3`.
+- **`L1jLive.HUDComponent`** — top-bar player status HUD: character
+  name, level orb, HP / MP / EXP bars with gold-frame styling.
+- **`L1jLive.StatusWindowComponent`** — bottom-left status window:
+  Lawful alignment orb (SVG ring + filled disc), AC / MR mini-bars,
+  16-slot equipment grid.
+- **`L1jLive.HotkeyBarComponent`** — bottom-right F1~F12 hotkey
+  bar (4×3 grid, gold-text buttons).
+- **`L1jLive.ChatBarComponent`** — bottom-centre chat input with
+  Lawful / Text Field tabs. Placeholder "캐릭터 또는 단어 내리티다...".
+- **`L1jLive.MinimapComponent`** — top-right minimap. Shows the
+  world as a 128×128 minimap with a gold camera-viewport
+  rectangle and the player dot. Updated dynamically from
+  `character.x / character.y`.
+- **Procedural game assets** — 7 SVGs under
+  `apps/l1j_live/priv/static/images/{tiles,ui}/`:
+  - `tiles/dirt.svg` (procedural dirt/grass background tile)
+  - `ui/hp_mp_bar.svg` (gold-framed HP/MP/EXP bars)
+  - `ui/level_orb.svg` (round level orb with gold rim)
+  - `ui/equipment_slot.svg` (16×16 equipment slot frame)
+  - `ui/minimap.svg` (static zone layout background)
+  - `ui/chat_tab.svg` (chat-mode tab background)
+  - `ui/chatbox_bg.svg` (chat input background)
+- **`build_css.py`** — helper script that inlines the SVGs as
+  data-URIs into `app.css` so esbuild's static URL analyser
+  doesn't choke. Re-runnable; safe on already-inlined files.
+- **`Character.move/2`** now moves `24 px` per call (was `1 px`) so
+  the camera scroll is visible without holding a key.
+- **GameLive mount** now `push_event("camera", …)` immediately so
+  the canvas hook centres the camera on the spawn position
+  before any user input.
+
+### Changed
+- **GameLive render** — replaced the slate-950 sidebar layout with
+  a Lineage-1-style full-frame layout: top HUD bar, centered canvas
+  on dirt-tile background, bottom HUD strip with status window +
+  chat + hotkeys + inventory.
+- **GameCanvas JS hook** — added `this.camera = { x, y }` state,
+  `toScreen(wx, wy)` world→screen transform, camera-relative tile
+  background, camera-relative grass tufts and stones, off-screen
+  entity culling.
+- **MinimapComponent** — replaced static SVG with dynamic world
+  position: gold viewport rectangle + green player dot.
+- **ChatBarComponent** — `handle_info` removed (LiveComponent
+  callbacks do not allow it). The parent LiveView owns the
+  message stream; the component just renders the assign.
+- **`L1jCore.Character.move/2`** now moves `24 px` per call.
   `Persistence.save/1` automatically.
 - **`L1jCore.Items`** — starter item fixtures (Iron Sword, Leather
   Armor, Wood Shield, Ring of Minor Power).

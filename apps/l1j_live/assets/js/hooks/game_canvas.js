@@ -1,4 +1,9 @@
 // GameCanvas hook — renders the AOI grid + nearby entities on a 2D canvas.
+// The camera always centres on the player (target). World-space coords
+// from the server are converted to screen-space coords here so the
+// player dot stays fixed in the middle of the canvas while the map
+// scrolls underneath.
+
 export default {
   mounted() {
     this.canvas = this.el
@@ -7,8 +12,16 @@ export default {
     this.viewWidth = this.canvas.width
     this.viewHeight = this.canvas.height
 
+    // Camera state — defaults match mount position (player in centre).
+    this.camera = { x: 512, y: 384 }
+
     this.handleEvent("entities", ({entities}) => {
       this.entities = entities
+      this.render()
+    })
+
+    this.handleEvent("camera", ({x, y}) => {
+      this.camera = { x, y }
       this.render()
     })
 
@@ -22,42 +35,188 @@ export default {
     this.render()
   },
 
+  // Convert a world-space coord to screen-space using the camera.
+  toScreen(wx, wy) {
+    return [
+      wx - this.camera.x + this.viewWidth / 2,
+      wy - this.camera.y + this.viewHeight / 2
+    ]
+  },
+
   render() {
     const ctx = this.ctx
     if (!ctx) return
 
-    // Background
-    ctx.fillStyle = "#0a0a14"
-    ctx.fillRect(0, 0, this.viewWidth, this.viewHeight)
+    // Background — tile pattern that fills the visible viewport,
+    // offset by the camera position so it feels like the world
+    // scrolls underneath.
+    this.drawTileBackground(ctx)
 
-    // Grid
-    ctx.strokeStyle = "rgba(255,255,255,0.05)"
+    // Grid overlay — 32px tile, offset by camera.
+    this.drawGrid(ctx)
+
+    // Sort entities so PC (green) renders on top of NPCs.
+    const list = Object.values(this.entities).sort((a, b) => {
+      const order = { "#22c55e": 2, "#f97316": 1 }
+      return (order[a.color] || 0) - (order[b.color] || 0)
+    })
+
+    for (const e of list) {
+      this.drawEntity(ctx, e)
+    }
+  },
+
+  drawTileBackground(ctx) {
+    const w = this.viewWidth
+    const h = this.viewHeight
+
+    // Dark border around the playable area.
+    ctx.fillStyle = "#1A0F08"
+    ctx.fillRect(0, 0, w, h)
+
+    // Compute tile offset based on camera (modulo tile size for repeat).
+    const TILE = 64
+    const camX = this.camera.x
+    const camY = this.camera.y
+    const offsetX = ((camX % TILE) + TILE) % TILE
+    const offsetY = ((camY % TILE) + TILE) % TILE
+
+    const startX = -offsetX - TILE
+    const startY = -offsetY - TILE
+    const endX = w + TILE
+    const endY = h + TILE
+
+    for (let y = startY; y < endY; y += TILE) {
+      for (let x = startX; x < endX; x += TILE) {
+        const wx = camX - w / 2 + x
+        const wy = camY - h / 2 + y
+        const variance = Math.sin(wx * 0.013 + wy * 0.011) * 8
+        ctx.fillStyle = `rgb(${138 + variance}, ${107 + variance / 2}, ${80 + variance / 3})`
+        ctx.fillRect(x, y, TILE, TILE)
+        ctx.fillStyle = "rgba(0, 0, 0, 0.12)"
+        ctx.fillRect(x, y + TILE - 4, TILE, 4)
+        ctx.fillRect(x + TILE - 4, y, 4, TILE)
+      }
+    }
+
+    // Sparse grass tufts and stones — also camera-relative so they
+    // appear world-stable.
+    ctx.fillStyle = "#5C6B2A"
+    for (let i = 0; i < 50; i++) {
+      const seed = i * 9973
+      const wx = camX - w / 2 + ((seed * 137) % (w + 200)) - 100
+      const wy = camY - h / 2 + ((seed * 211) % (h + 200)) - 100
+      const sx = wx - camX + w / 2
+      const sy = wy - camY + h / 2
+      if (sx < -10 || sx > w + 10 || sy < -10 || sy > h + 10) continue
+      ctx.fillRect(sx, sy, 3, 6)
+      ctx.fillRect(sx + 4, sy + 2, 2, 5)
+    }
+
+    ctx.fillStyle = "#7A7A8A"
+    for (let i = 0; i < 20; i++) {
+      const seed = i * 6151
+      const wx = camX - w / 2 + ((seed * 197) % (w + 100)) - 50
+      const wy = camY - h / 2 + ((seed * 313) % (h + 100)) - 50
+      const sx = wx - camX + w / 2
+      const sy = wy - camY + h / 2
+      if (sx < -5 || sx > w + 5 || sy < -5 || sy > h + 5) continue
+      ctx.fillRect(sx, sy, 5, 4)
+    }
+  },
+
+  drawGrid(ctx) {
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.04)"
     ctx.lineWidth = 1
-    for (let x = 0; x <= this.viewWidth; x += 32) {
+    const TILE = 32
+    const camX = this.camera.x
+    const camY = this.camera.y
+    const startX = Math.floor((camX - this.viewWidth / 2) / TILE) * TILE
+    const startY = Math.floor((camY - this.viewHeight / 2) / TILE) * TILE
+    const endX = startX + this.viewWidth + TILE
+    const endY = startY + this.viewHeight + TILE
+
+    for (let wx = startX; wx <= endX; wx += TILE) {
+      const sx = wx - camX + this.viewWidth / 2
       ctx.beginPath()
-      ctx.moveTo(x, 0)
-      ctx.lineTo(x, this.viewHeight)
+      ctx.moveTo(sx, 0)
+      ctx.lineTo(sx, this.viewHeight)
       ctx.stroke()
     }
-    for (let y = 0; y <= this.viewHeight; y += 32) {
+    for (let wy = startY; wy <= endY; wy += TILE) {
+      const sy = wy - camY + this.viewHeight / 2
       ctx.beginPath()
-      ctx.moveTo(0, y)
-      ctx.lineTo(this.viewWidth, y)
+      ctx.moveTo(0, sy)
+      ctx.lineTo(this.viewWidth, sy)
+      ctx.stroke()
+    }
+  },
+
+  drawEntity(ctx, e) {
+    const [sx, sy] = this.toScreen(e.x, e.y)
+
+    // Off-screen culling.
+    if (sx < -50 || sx > this.viewWidth + 50 || sy < -50 || sy > this.viewHeight + 50) {
+      return
+    }
+
+    const isSelf = e.color === "#22c55e"
+    const isNPC = e.color === "#f97316"
+    const r = 12
+
+    if (isSelf) {
+      ctx.strokeStyle = "rgba(34, 197, 94, 0.4)"
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.arc(sx, sy, r + 6, 0, Math.PI * 2)
       ctx.stroke()
     }
 
-    // Entities
-    for (const id in this.entities) {
-      const e = this.entities[id]
-      ctx.fillStyle = e.color || "#9333ea"
-      ctx.beginPath()
-      ctx.arc(e.x, e.y, 12, 0, Math.PI * 2)
-      ctx.fill()
+    ctx.fillStyle = "rgba(0, 0, 0, 0.5)"
+    ctx.beginPath()
+    ctx.ellipse(sx, sy + r, r * 0.9, r * 0.3, 0, 0, Math.PI * 2)
+    ctx.fill()
 
-      ctx.fillStyle = "#fff"
-      ctx.font = "12px sans-serif"
+    ctx.fillStyle = e.color || "#9333ea"
+    ctx.beginPath()
+    ctx.arc(sx, sy, r, 0, Math.PI * 2)
+    ctx.fill()
+
+    ctx.strokeStyle = isNPC ? "#7C2D12" : "#166534"
+    ctx.lineWidth = 2
+    ctx.stroke()
+
+    if (e.name && e.name !== id) {
+      ctx.font = "11px serif"
+      const tw = ctx.measureText(e.name).width
+      const px = sx - tw / 2 - 6
+      const py = sy - r - 18
+      ctx.fillStyle = "rgba(0, 0, 0, 0.65)"
+      ctx.fillRect(px, py, tw + 12, 16)
+      ctx.strokeStyle = "rgba(255, 215, 0, 0.5)"
+      ctx.lineWidth = 1
+      ctx.strokeRect(px + 0.5, py + 0.5, tw + 11, 15)
+      ctx.fillStyle = "#FFF"
       ctx.textAlign = "center"
-      ctx.fillText(e.name || id, e.x, e.y - 18)
+      ctx.textBaseline = "middle"
+      ctx.fillText(e.name, sx, py + 9)
+      ctx.textAlign = "start"
+      ctx.textBaseline = "alphabetic"
+    }
+
+    if (e.hp !== undefined && e.hp < (e.max_hp || 100)) {
+      const hp = e.hp
+      const max = e.max_hp || 100
+      const pct = Math.max(0, hp / max)
+      const bw = 32
+      const bx = sx - bw / 2
+      const by = sy + r + 4
+      ctx.fillStyle = "rgba(0, 0, 0, 0.7)"
+      ctx.fillRect(bx - 1, by - 1, bw + 2, 5)
+      ctx.fillStyle = "#1A1A1A"
+      ctx.fillRect(bx, by, bw, 3)
+      ctx.fillStyle = pct > 0.5 ? "#22c55e" : pct > 0.25 ? "#FBBF24" : "#EF4444"
+      ctx.fillRect(bx, by, bw * pct, 3)
     }
   }
 }

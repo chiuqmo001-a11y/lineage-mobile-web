@@ -18,19 +18,40 @@ defmodule L1jLive.GameLive do
     id = new_character_id()
     {:ok, _} = ensure_character(id)
 
-    if connected?(socket), do: subscribe_topics(socket)
+    if connected?(socket) do
+      PubSub.subscribe(L1j.PubSub, "world:tick")
+      PubSub.subscribe(L1j.PubSub, "world:moves")
+      PubSub.subscribe(L1j.PubSub, "world:npc_moves")
+      PubSub.subscribe(L1j.PubSub, "world:pc_moves")
+      PubSub.subscribe(L1j.PubSub, "world:pc_damage")
+      PubSub.subscribe(L1j.PubSub, "world:npc_damage")
+      PubSub.subscribe(L1j.PubSub, "world:pc_joins")
+    end
+
     char = L1jCore.Character.get(id)
 
-    {:ok,
-     assign(socket,
-       character_id: id,
-       entities: entity_from_char(char),
-       self_id: id,
-       tick: 0,
-       hp: char_hp(char),
-       max_hp: char_max_hp(char),
-       level: char_level(char)
-     )}
+    socket =
+      socket
+      |> assign(
+        character_id: id,
+        entities: entity_from_char(char),
+        self_id: id,
+        tick: 0,
+        hp: char_hp(char),
+        max_hp: char_max_hp(char),
+        level: char_level(char)
+      )
+
+    # Push initial camera so the canvas hook centres on the
+    # character's spawn position right away (not just after a move).
+    if connected?(socket) and char do
+      socket =
+        push_event(socket, "camera", %{x: char.x, y: char.y, viewport_w: 1024, viewport_h: 768})
+
+      {:ok, socket}
+    else
+      {:ok, socket}
+    end
   end
 
   defp new_character_id, do: "pc_" <> Integer.to_string(:rand.uniform(10_000))
@@ -40,16 +61,6 @@ defmodule L1jLive.GameLive do
       {:ok, _pid} -> {:ok, :ok}
       {:error, {:already_started, _pid}} -> {:ok, :ok}
     end
-  end
-
-  defp subscribe_topics(socket) do
-    PubSub.subscribe(L1j.PubSub, "world:tick")
-    PubSub.subscribe(L1j.PubSub, "world:moves")
-    PubSub.subscribe(L1j.PubSub, "world:npc_moves")
-    PubSub.subscribe(L1j.PubSub, "world:pc_moves")
-    PubSub.subscribe(L1j.PubSub, "world:pc_damage")
-    PubSub.subscribe(L1j.PubSub, "world:npc_damage")
-    socket
   end
 
   defp entity_from_char(nil), do: %{}
@@ -83,10 +94,28 @@ defmodule L1jLive.GameLive do
     end
   end
 
+  # Push the player's current world position to the client so
+  # the canvas hook can re-centre its camera.
+  defp push_camera(socket, id) do
+    case L1jCore.Character.get(id) do
+      nil ->
+        :ok
+
+      char ->
+        push_event(socket, "camera", %{
+          x: char.x,
+          y: char.y,
+          viewport_w: 1024,
+          viewport_h: 768
+        })
+    end
+  end
+
   @impl true
   def handle_event("move", %{"dx" => dx, "dy" => dy}, socket) do
     id = socket.assigns.character_id
     L1jCore.Character.move(id, dx, dy)
+    push_camera(socket, id)
     {:noreply, socket}
   end
 
@@ -189,47 +218,94 @@ defmodule L1jLive.GameLive do
   def render(assigns) do
     grid_w = 1024
     grid_h = 768
-    hp_pct = (assigns.hp || 0) * 100 / (assigns.max_hp || 1)
+
+    char =
+      Map.merge(
+        %{
+          name: "you",
+          level: 1,
+          hp: assigns.hp || 100,
+          max_hp: assigns.max_hp || 100,
+          mp: 50,
+          max_mp: 50,
+          exp: 50,
+          max_exp: 100,
+          x: 512.0,
+          y: 384.0
+        },
+        build_char_map(assigns)
+      )
 
     assigns =
       assign(assigns,
         grid_w: grid_w,
         grid_h: grid_h,
-        hp_pct: hp_pct
+        char: char
       )
 
     ~H"""
-    <div id="game-root" class="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
-      <header class="bg-slate-900 border-b border-slate-800 px-6 py-3 flex items-center justify-between">
-        <h1 class="text-xl font-bold">🐉 l1j-web <span class="text-purple-400">/ live</span></h1>
-        <div class="text-sm text-slate-400 flex items-center gap-4">
-          <span>캐릭터 ID: <code class="text-slate-200">{@self_id}</code></span>
-          <span class="px-2 py-0.5 bg-purple-700 text-purple-100 rounded text-xs font-semibold">Lv {@level}</span>
-          <div class="flex items-center gap-2">
-            <div class="w-32 bg-slate-800 rounded h-3 overflow-hidden">
-              <div class="bg-red-500 h-full transition-all" style={"width: #{@hp_pct}%"}></div>
-            </div>
-            <span class="text-xs tabular-nums">{@hp}/{@max_hp}</span>
+    <div id="game-root" class="min-h-screen text-slate-100 flex flex-col bg-game">
+      <!-- Top bar: HUD with name + level orb + HP/MP/EXP bars -->
+      <header class="px-4 py-2 border-b border-yellow-900/40" style="background: rgba(20, 15, 8, 0.85);">
+        <div class="flex items-center justify-between gap-4">
+          <.live_component
+            module={L1jLive.HUDComponent}
+            id="hud"
+            character={@char}
+          />
+
+          <div class="flex items-center gap-3">
+            <.live_component
+              module={L1jLive.MinimapComponent}
+              id="mm"
+              character={@char}
+            />
+
+            <a
+              href="/characters"
+              class="text-[11px] gold-faded-text hover:gold-text px-2 py-1 gold-frame"
+            >
+              ← 캐릭터
+            </a>
           </div>
-          <span>· 20 Hz tick · WASD / 화살표로 이동</span>
         </div>
       </header>
 
-      <main class="flex-1 flex items-start justify-center p-4 gap-4">
-        <div class="relative">
-          <canvas
-            id="world"
-            phx-hook="GameCanvas"
-            width={@grid_w}
-            height={@grid_h}
-            class="rounded-lg border border-slate-800 shadow-2xl bg-slate-900"
-          >
-          </canvas>
-          <div class="absolute top-3 left-3 bg-slate-950/70 rounded px-3 py-2 text-xs text-slate-300">
-            <div>tile: 32×32</div>
-            <div>entities: {map_size(@entities)}</div>
+      <!-- Main canvas area: tile background + JS-rendered entities -->
+      <main class="flex-1 relative overflow-hidden bg-game">
+        <div class="absolute inset-0 flex items-center justify-center">
+          <div class="relative">
+            <canvas
+              id="world"
+              phx-hook="GameCanvas"
+              width={@grid_w}
+              height={@grid_h}
+              class="rounded shadow-2xl border-2 border-yellow-900/60"
+            >
+            </canvas>
+            <div class="absolute top-2 left-2 npc-name-plate">
+              tile 32×32 · entities {map_size(@entities)}
+            </div>
           </div>
         </div>
+      </main>
+
+      <!-- Bottom HUD: status window + chat + hotkeys -->
+      <footer class="px-4 py-2 flex items-end gap-3 border-t border-yellow-900/40" style="background: rgba(20, 15, 8, 0.85);">
+        <.live_component
+          module={L1jLive.StatusWindowComponent}
+          id="status-window"
+          character={@char}
+        />
+
+        <div class="flex-1 flex flex-col gap-1">
+          <.live_component
+            module={L1jLive.ChatBarComponent}
+            id="chat-bar"
+          />
+        </div>
+
+        <.live_component module={L1jLive.HotkeyBarComponent} id="hotkeys" />
 
         <.live_component
           module={L1jLive.InventoryComponent}
@@ -237,12 +313,18 @@ defmodule L1jLive.GameLive do
           character_id={@self_id}
           inventory={character_inventory(@self_id)}
         />
-      </main>
-
-      <footer class="bg-slate-900 border-t border-slate-800 px-6 py-2 text-xs text-slate-500">
-        Phoenix LiveView 1.0 · BEAM VM · AOI Grid (1-zone demo)
       </footer>
     </div>
     """
+  end
+
+  defp build_char_map(assigns) do
+    %{
+      id: assigns.self_id,
+      name: Map.get(assigns, :name, "you"),
+      level: Map.get(assigns, :level, 1),
+      hp: Map.get(assigns, :hp, 100),
+      max_hp: Map.get(assigns, :max_hp, 100)
+    }
   end
 end
