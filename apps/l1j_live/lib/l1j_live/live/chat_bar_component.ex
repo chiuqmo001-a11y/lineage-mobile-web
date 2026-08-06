@@ -98,7 +98,11 @@ defmodule L1jLive.ChatBarComponent do
   def render(assigns) do
     ~H"""
     <div class="flex-1 flex flex-col gap-1 min-w-0">
-      <%!-- Mode tabs (All / Whisper) --%>
+      <%!-- Mode tabs (All / Whisper). In whisper mode the target input
+          that follows is rendered INSIDE the chat <form> below — LiveView
+          1.2+ requires form events (phx-*) to target an input nested in a
+          form, otherwise pushInput throws "form events require the input
+          to be inside a form". --%>
       <div class="flex items-end gap-1">
         <button
           type="button"
@@ -121,27 +125,7 @@ defmodule L1jLive.ChatBarComponent do
           Whisper
         </button>
 
-        <%= if @mode == :whisper do %>
-          <input
-            type="text"
-            value={@whisper_target}
-            phx-change="set_whisper_target"
-            phx-target={@myself}
-            name="target"
-            placeholder="받는 사람 이름..."
-            autocomplete="off"
-            class="flex-1 h-[22px] px-2 text-[10px] outline-none"
-            style="background: rgba(15,10,6,0.7);
-                   border: 1px solid rgba(218,165,32,0.4);
-                   border-bottom: none;
-                   border-radius: 2px 2px 0 0;
-                   color: #93c5fd;
-                   font-family: serif;
-                   text-shadow: 0 1px 1px rgba(0,0,0,0.9);"
-          />
-        <% else %>
-          <div class="flex-1"></div>
-        <% end %>
+        <div class="flex-1"></div>
       </div>
 
       <%!-- Chat log (scrollable, last 30 messages) --%>
@@ -175,42 +159,67 @@ defmodule L1jLive.ChatBarComponent do
         <% end %>
       </div>
 
-      <%!-- Input form --%>
+      <%!-- Input form — wraps BOTH the whisper target input (when applicable)
+          and the message input. Both inputs must live inside a <form> for
+          LiveView 1.2+ pushInput to accept phx-* events. --%>
       <form
         phx-submit="submit_chat"
         phx-target={@myself}
-        class="flex items-center px-3 h-9"
-        style="background:
-                 linear-gradient(180deg, rgba(40,30,18,0.85), rgba(15,10,6,0.85));
-               border: 1px solid rgba(218,165,32,0.4);
+        class="flex flex-col"
+        style="border: 1px solid rgba(218,165,32,0.4);
                border-radius: 0 3px 3px 3px;
                box-shadow:
                  inset 0 1px 0 rgba(255,215,0,0.2),
                  inset 0 -1px 0 rgba(0,0,0,0.5);"
       >
-        <input
-          type="text"
-          name="msg"
-          placeholder={
-            if @mode == :whisper,
-              do: "✉ 귓속말을 입력하세요...",
-              else: "캐릭터 또는 단어 내리티다..."
-          }
-          autocomplete="off"
-          class="flex-1 bg-transparent border-none outline-none text-[12px]"
-          style={input_style(@mode)}
-        />
-        <button
-          type="submit"
-          class="ml-2 px-3 text-[10px] font-bold tracking-widest uppercase rounded"
-          style="color: #DAA520;
-                 font-family: serif;
-                 background: linear-gradient(180deg, rgba(60,45,28,0.5), rgba(20,15,8,0.5));
-                 border: 1px solid rgba(218,165,32,0.5);
-                 text-shadow: 0 1px 1px rgba(0,0,0,0.9);"
+        <%= if @mode == :whisper do %>
+          <input
+            type="text"
+            value={@whisper_target}
+            phx-change="set_whisper_target"
+            phx-target={@myself}
+            name="target"
+            placeholder="받는 사람 이름..."
+            autocomplete="off"
+            class="h-[22px] px-3 text-[11px] outline-none"
+            style="background: rgba(15,10,6,0.75);
+                   border-bottom: 1px solid rgba(218,165,32,0.3);
+                   border-radius: 3px 3px 0 0;
+                   color: #93c5fd;
+                   font-family: serif;
+                   text-shadow: 0 1px 1px rgba(0,0,0,0.9);"
+          />
+        <% end %>
+
+        <div
+          class="flex items-center px-3 h-9"
+          style="background:
+                   linear-gradient(180deg, rgba(40,30,18,0.85), rgba(15,10,6,0.85));"
         >
-          Enter
-        </button>
+          <input
+            type="text"
+            name="msg"
+            placeholder={
+              if @mode == :whisper,
+                do: "✉ 귓속말을 입력하세요...",
+                else: "캐릭터 또는 단어 내리티다..."
+            }
+            autocomplete="off"
+            class="flex-1 bg-transparent border-none outline-none text-[12px]"
+            style={input_style(@mode)}
+          />
+          <button
+            type="submit"
+            class="ml-2 px-3 text-[10px] font-bold tracking-widest uppercase rounded"
+            style="color: #DAA520;
+                   font-family: serif;
+                   background: linear-gradient(180deg, rgba(60,45,28,0.5), rgba(20,15,8,0.5));
+                   border: 1px solid rgba(218,165,32,0.5);
+                   text-shadow: 0 1px 1px rgba(0,0,0,0.9);"
+          >
+            Enter
+          </button>
+        </div>
       </form>
     </div>
     """
