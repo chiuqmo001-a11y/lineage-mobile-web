@@ -28,6 +28,8 @@ defmodule L1jLive.Router do
     pipe_through(:browser_with_layout)
 
     get("/", PageController, :home)
+    get("/signup", AccountsController, :render_signup)
+    post("/signup", AccountsController, :signup)
   end
 
   # LiveView pages handle their own layout via `use L1jLive, :live_view`
@@ -35,12 +37,16 @@ defmodule L1jLive.Router do
     pipe_through(:browser)
 
     live("/home_live", HomeLive)
+    live("/characters", CharacterSelectLive)
     live("/game", GameLive)
   end
 
   scope "/api", L1jLive do
     pipe_through(:api)
     post("/move", ApiController, :move)
+    post("/webrtc/offer", WebRTCController, :offer)
+    post("/webrtc/answer", WebRTCController, :answer)
+    post("/webrtc/ice", WebRTCController, :ice)
   end
 
   if Application.compile_env(:l1j_live, :dev_routes) do

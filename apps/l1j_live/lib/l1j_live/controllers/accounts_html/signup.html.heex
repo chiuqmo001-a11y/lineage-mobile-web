@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="csrf-token" content={get_csrf_token()} />
+    <title>l1j-web — Sign up</title>
+    <link phx-track-static rel="stylesheet" href={~p"/assets/app.css"} />
+    <script defer phx-track-static type="text/javascript" src={~p"/assets/app.js"}>
+    </script>
+  </head>
+  <body class="bg-slate-950 text-slate-100 antialiased min-h-screen flex items-center justify-center p-8">
+    <div class="w-full max-w-md">
+      <h1 class="text-3xl font-bold mb-2">🐉 l1j-web</h1>
+      <p class="text-slate-400 mb-6 text-sm">Create an account</p>
+
+      <form method="post" action={~p"/signup"} class="space-y-4 bg-slate-900 rounded-lg p-6 border border-slate-800">
+        <label class="block">
+          <span class="text-sm text-slate-300 mb-1 block">Email</span>
+          <input
+            type="email"
+            name="email"
+            value={changeset_value(@changeset, :email)}
+            class="w-full bg-slate-800 border border-slate-700 rounded px-3 py-2 focus:outline-none focus:border-purple-500"
+            required
+          />
+        </label>
+
+        <label class="block">
+          <span class="text-sm text-slate-300 mb-1 block">Username</span>
+          <input
+            type="text"
+            name="username"
+            minlength="3"
+            maxlength="30"
+            value={changeset_value(@changeset, :username)}
+            class="w-full bg-slate-800 border border-slate-700 rounded px-3 py-2 focus:outline-none focus:border-purple-500"
+            required
+          />
+        </label>
+
+        <label class="block">
+          <span class="text-sm text-slate-300 mb-1 block">Password</span>
+          <input
+            type="password"
+            name="password_hash"
+            minlength="8"
+            class="w-full bg-slate-800 border border-slate-700 rounded px-3 py-2 focus:outline-none focus:border-purple-500"
+            required
+          />
+        </label>
+
+        <%= if @changeset.errors != [] do %>
+          <ul class="text-red-400 text-sm space-y-1">
+            <%= for {field, msg} <- @changeset.errors do %>
+              <li><%= Atom.to_string(field) |> String.capitalize() %>: <%= error_message(msg) %></li>
+            <% end %>
+          </ul>
+        <% end %>
+
+        <button type="submit" class="w-full py-2 bg-purple-600 hover:bg-purple-500 rounded font-semibold transition">
+          Create account
+        </button>
+      </form>
+
+      <p class="text-slate-500 text-sm mt-4 text-center">
+        Have an account?
+        <a href={~p"/"} class="text-purple-400 hover:text-purple-300">Sign in</a>
+      </p>
+    </div>
+  </body>
+</html>

@@ -10,6 +10,8 @@ defmodule L1jLive.GameLive do
 
   use L1jLive, :live_view
   alias Phoenix.PubSub
+  alias L1jCore.Inventory
+  alias L1jCore.Items
 
   @impl true
   def mount(_params, _session, socket) do
@@ -74,6 +76,13 @@ defmodule L1jLive.GameLive do
   defp char_level(nil), do: 1
   defp char_level(char), do: char.level
 
+  defp character_inventory(id) do
+    case L1jCore.Character.get(id) do
+      nil -> []
+      char -> char.inventory
+    end
+  end
+
   @impl true
   def handle_event("move", %{"dx" => dx, "dy" => dy}, socket) do
     id = socket.assigns.character_id
@@ -85,6 +94,31 @@ defmodule L1jLive.GameLive do
   def handle_event("attack", %{"target_id" => tid}, socket) do
     L1jCore.Character.set_target(socket.assigns.character_id, tid)
     {:noreply, socket}
+  end
+
+  def handle_event("equip_item", %{"item_id" => item_id, "slot" => slot}, socket) do
+    with {:ok, item} <- Items.get(item_id),
+         true <- slot in Inventory.slot_names(),
+         slot_atom <- String.to_existing_atom(slot),
+         {:ok, _} <-
+           L1jCore.Character.equip(socket.assigns.character_id, %{item | slot: slot_atom}) do
+      char = L1jCore.Character.get(socket.assigns.character_id)
+      {:noreply, assign(socket, inventory: char.inventory, hp: char.hp, max_hp: char.max_hp)}
+    else
+      _ -> {:noreply, socket}
+    end
+  end
+
+  def handle_event("unequip_slot", %{"slot" => slot}, socket) do
+    if slot in Inventory.slot_names() do
+      {:ok, _} =
+        L1jCore.Character.unequip(socket.assigns.character_id, String.to_existing_atom(slot))
+
+      char = L1jCore.Character.get(socket.assigns.character_id)
+      {:noreply, assign(socket, inventory: char.inventory)}
+    else
+      {:noreply, socket}
+    end
   end
 
   @impl true
@@ -181,7 +215,7 @@ defmodule L1jLive.GameLive do
         </div>
       </header>
 
-      <main class="flex-1 flex items-center justify-center p-4">
+      <main class="flex-1 flex items-start justify-center p-4 gap-4">
         <div class="relative">
           <canvas
             id="world"
@@ -196,6 +230,13 @@ defmodule L1jLive.GameLive do
             <div>entities: {map_size(@entities)}</div>
           </div>
         </div>
+
+        <.live_component
+          module={L1jLive.InventoryComponent}
+          id="inv"
+          character_id={@self_id}
+          inventory={character_inventory(@self_id)}
+        />
       </main>
 
       <footer class="bg-slate-900 border-t border-slate-800 px-6 py-2 text-xs text-slate-500">

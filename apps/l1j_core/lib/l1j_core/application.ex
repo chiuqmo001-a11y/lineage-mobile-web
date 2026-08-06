@@ -30,4 +30,16 @@ defmodule L1jCore.Application do
     opts = [strategy: :one_for_one, name: L1jCore.Supervisor]
     Supervisor.start_link(children, opts)
   end
+
+  # After start, optionally seed the demo NPC roster.
+  # Skipped in :test to keep test runs deterministic.
+  def start_phase(:seed_npcs, :ok) do
+    if Application.get_env(:l1j_core, :seed_npcs, false) do
+      L1jCore.World.Seeder.seed!()
+    end
+
+    :ok
+  end
+
+  def start_phase(_, _), do: :ok
 end

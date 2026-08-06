@@ -1,0 +1,6 @@
+# l1j-web load test dependencies.
+# Install with:  pip install -r loadtest/requirements.txt
+#
+# Locust is the load-test driver. fastapi's FastHttpUser is faster
+# than the default gevent-based HttpUser.
+locust==2.31.0

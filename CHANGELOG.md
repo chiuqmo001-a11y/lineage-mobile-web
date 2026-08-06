@@ -6,43 +6,63 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Added
-- **NPC AI FSM (`L1jCore.NPC.AI`)** — finite state machine:
-  `idle → patrol → aggro → combat → flee → dead`. Implements aggro
-  radius, flee HP threshold, patrol radius, and combat damage roll.
-- **`L1jCore.NPC` extended** with FSM integration, `damage/2` API,
-  `:dead` state, patrol home coordinates, speed field.
-- **`L1jCore.Combat`** — pure damage formula module
-  (attack_power − defense/2 + variance, 10% crit ×2).
-- **`L1jCore.Inventory`** — slot-based inventory (13 slots:
-  head/body/weapon/shield/amulet/ring/belt + 6 bags), `equip/2`,
-  `unequip/2`, `attack_power/1`, `defense/1`. Publishes derived
-  attack/defense to AOI Grid.
-- **`L1jCore.Character`** — Player character GenServer. `move/3`,
-  `damage/2`, `equip/2`, `set_target/2`. Maintains AOIGrid sync,
-  broadcasts spawn/leave/damage/inventory events.
-- **`L1jCore.CharacterRegistry`** — Elixir `Registry` for PC via-tuple.
-- **HUD enhancements** in `GameLive`:
-  - Level badge (`Lv 1`).
-  - Animated HP bar (`@hp / @max_hp`, width %).
-  - Subscribes to `world:pc_moves`, `world:pc_damage`,
-    `world:npc_damage`.
-  - `attack` event handler — sets Character target.
-- **`L1jCore.NPC.AITest`** — 5 unit tests covering idle/aggro/
-  combat/flee/dead transitions.
-- **`L1jCore.CombatTest`** — 5 unit tests covering damage, variance,
-  crit, death.
-- **`L1jCore.InventoryTest`** — 6 unit tests for slot/equip/unequip/
-  attack/defense sums.
-- **`L1jCore.CharacterTest`** — 5 unit tests for spawn/move/equip/
-  damage/terminate.
-- **`L1jCore.World.RegistryTest`** — fixed test isolation (resets
-  registered PCs at setup).
-- **Libcluster** dependency added to `l1j_core`. Conditional
-  `Cluster.Supervisor` starts only when `:cluster_topology` is set
-  (i.e., in `:prod` with `CLUSTER_NODES=host1,host2,host3`).
-- `config/cluster.exs` — EPMD-based topology spec for prod.
-- **AOI benchmark** — `AOIGridBenchTest` prints throughput:
-  5,000 puts ≈ 13 ms, 1,000 nearby queries ≈ 27 ms.
+- **`L1jCore.Persistence`** — ETS-backed persistence boundary for
+  character snapshots. `L1jCore.Character.terminate/2` now calls
+  `Persistence.save/1` automatically.
+- **`L1jCore.Items`** — starter item fixtures (Iron Sword, Leather
+  Armor, Wood Shield, Ring of Minor Power).
+- **`L1jCore.Inventory.slot_names/0`** — public list of all
+  slot atoms. Used by `L1jLive.GameLive` for safe slot
+  validation before `String.to_existing_atom/1`.
+- **`L1jLive.AccountsController`** + `signup.html.heex` — sign-up
+  form with Ecto-backed changeset validation. POST `/signup`
+  currently no-ops the persistence insert (placeholder until
+  Ecto.Repo is wired into the supervision tree).
+- **`L1jLive.CharacterSelectLive`** — character picker at
+  `/characters` (placeholder roster; will load from Ecto).
+- **`L1jLive.InventoryComponent`** (LiveComponent) — slot grid UI
+  with click-to-equip/unequip. Mounted on `GameLive` next to the
+  canvas. Shows AP / DEF totals.
+- **`L1jLive.WebRTCController`** — minimal `/api/webrtc/offer|
+  answer|ice` signaling endpoint. Each endpoint PubSub-broadcasts
+  to the recipient's `webrtc:<id>` topic for client-side P2P
+  negotiation.
+- **`L1jCore.World.Seeder`** — `seed!/1` spawns 5 demo NPCs
+  (slimes, goblin, wolf, orc) near the spawn point. Gated by
+  `config :l1j_core, :seed_npcs` and runs as a `start_phase/2`
+  callback.
+- **NPC Seeder test** — covers roster contents + spawn round-trip.
+- **Persistence test** — covers save/load/delete/all_ids +
+  idempotent re-save.
+- **Inventory slot_names test**.
+- **`loadtest/locustfile.py`** + `requirements.txt` — Locust-based
+  load test driver (HTTP-level; ~1k RPS target on a single node).
+- **docker-compose.yaml** — Postgres 17 + web service with healthcheck.
+- **`mix.exs` `Phoenix.CodeReloader` listener** — fix dev-mode
+  hot-reload warning.
+
+### Changed
+- `L1jLive.GameLive.mount/3` now boots a real `L1jCore.Character`
+  GenServer (instead of a stub map).
+- GameLive now subscribes to `world:pc_moves`, `world:pc_damage`,
+  `world:npc_damage` and renders NPC damage events.
+- `L1jCore.NPC.AI` factored out `handle_idle_wander/2` to reduce
+  cyclomatic complexity.
+- `L1jCore.NPC.maybe_apply_attack/2` split into `find_attack_event/1`
+  + `route_attack/2` helpers.
+- `L1jCore.Inventory` deduplicates the equip/defense stat
+  computation via private `compute_stat/3`.
+
+### Fixed
+- Router pipelines split so the root layout isn't rendered twice.
+- `L1jLive.AccountsHTML.error_message/1` handles Ecto.Changeset's
+  `{msg, opts}` 2-tuple correctly (was raising `Protocol.UndefinedError`).
+- Tests no longer need live Postgres — the `Repo` is intentionally
+  not started by `l1j_persistence` so the umbrella boots for
+  pure-domain tests.
+- `L1jCore.NPC` via-tuple points at `Elixir.Registry`, not the
+  umbrella's `L1jCore.World.Registry` (which is a GenServer, not
+  an Elixir.Registry).
 
 ### Changed
 - Pipeline split in `L1jLive.Router`: controllers use

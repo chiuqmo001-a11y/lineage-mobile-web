@@ -89,6 +89,11 @@ defmodule L1jCore.Character do
     if pid, do: GenServer.call(pid, {:equip, item})
   end
 
+  def unequip(id, slot) do
+    pid = Registry.lookup_pc(id)
+    if pid, do: GenServer.call(pid, {:unequip, slot})
+  end
+
   def set_target(id, target) do
     pid = Registry.lookup_pc(id)
     if pid, do: GenServer.cast(pid, {:target, target})
@@ -135,6 +140,19 @@ defmodule L1jCore.Character do
     end
   end
 
+  def handle_call({:unequip, slot}, _from, state) do
+    case Inventory.unequip(state.inventory, slot) do
+      {:ok, inv} ->
+        state = %{state | inventory: inv}
+        sync_aoi(state)
+        broadcast_inventory(state)
+        {:reply, {:ok, state}, state}
+
+      error ->
+        {:reply, error, state}
+    end
+  end
+
   @impl true
   def handle_cast({:move, dx, dy}, state) do
     state = %{state | x: state.x + dx * 1.0, y: state.y + dy * 1.0}
@@ -158,6 +176,7 @@ defmodule L1jCore.Character do
 
   @impl true
   def terminate(_reason, state) do
+    L1jCore.Persistence.save(state)
     Registry.unregister_pc(state.id)
     AOIGrid.delete(state.id)
     PubSub.broadcast(L1j.PubSub, "world:pc_leaves", {:pc_left, state.id})

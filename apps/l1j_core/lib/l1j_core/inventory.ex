@@ -15,6 +15,8 @@ defmodule L1jCore.Inventory do
   @default_slots [:head, :body, :weapon, :shield, :amulet, :ring, :belt] ++
                    for(i <- 1..6, do: :"bag_#{i}")
 
+  def slot_names, do: @default_slots
+
   @type slot :: atom()
   @type item :: %{
           required(:id) => String.t(),
