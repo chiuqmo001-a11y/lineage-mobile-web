@@ -151,7 +151,7 @@ defmodule L1jCore.NPC do
     }
 
     Registry.register_npc(state.id, self())
-    AOIGrid.put(%{id: state.id, x: state.x, y: state.y, hp: state.hp})
+    sync_aoi(state)
 
     {:ok, state}
   end
@@ -173,7 +173,7 @@ defmodule L1jCore.NPC do
         |> Map.put(:ai_state, next_state)
         |> apply_events(events)
 
-      AOIGrid.put(%{id: state.id, x: state.x, y: state.y, hp: state.hp})
+      sync_aoi(state)
       PubSub.broadcast(L1j.PubSub, "world:npc_moves", {:npc_moved, state.id, state.x, state.y})
 
       case maybe_apply_attack(state, events) do
@@ -221,6 +221,17 @@ defmodule L1jCore.NPC do
 
   # ─── Internals ─────────────────────────────────────────────────────────────
 
+  defp sync_aoi(state) do
+    AOIGrid.put(%{
+      id: state.id,
+      x: state.x,
+      y: state.y,
+      hp: state.hp,
+      defense: state.defense || 0,
+      attack_power: state.attack_power || 0
+    })
+  end
+
   defp apply_events(state, []), do: state
 
   defp apply_events(state, [{:transition, _new_state} | rest]) do
@@ -248,7 +259,7 @@ defmodule L1jCore.NPC do
 
         case target do
           nil -> :ok
-          target -> route_attack(target_id, target)
+          target -> route_attack(state, target_id, target)
         end
 
       nil ->
@@ -260,10 +271,13 @@ defmodule L1jCore.NPC do
     Enum.find(events, fn e -> match?({:attack, _, _, _}, e) end)
   end
 
-  defp route_attack(target_id, target) do
-    {dmg, _crit, new_hp, _dead} =
+  defp route_attack(state, target_id, target) do
+    {dmg, _crit, _new_hp, _dead} =
       L1jCore.Combat.npc_attack_pc(
-        %{attack_power: 5, damage_variance: 3},
+        %{
+          attack_power: state.attack_power || 10,
+          damage_variance: state.attack_power || 10
+        },
         target
       )
 
@@ -274,7 +288,7 @@ defmodule L1jCore.NPC do
       PubSub.broadcast(
         L1j.PubSub,
         "world:npc_damage",
-        {:npc_damaged, target_id, new_hp}
+        {:npc_damaged, target_id, max(0, (target.hp || 100) - dmg)}
       )
 
       :ok

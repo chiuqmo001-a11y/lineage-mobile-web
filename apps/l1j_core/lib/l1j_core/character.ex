@@ -18,6 +18,7 @@ defmodule L1jCore.Character do
 
   use GenServer
 
+  alias L1jCore.Combat
   alias L1jCore.Inventory
   alias L1jCore.World.AOIGrid
   alias L1jCore.World.Registry
@@ -90,6 +91,12 @@ defmodule L1jCore.Character do
     if pid, do: GenServer.cast(pid, {:gain_xp, amount})
   end
 
+  @doc "Strike the current target once. Returns the resulting damage or nil."
+  def attack_target(id) do
+    pid = Registry.lookup_pc(id)
+    if pid, do: GenServer.call(pid, :attack)
+  end
+
   def equip(id, item) do
     pid = Registry.lookup_pc(id)
     if pid, do: GenServer.call(pid, {:equip, item})
@@ -132,6 +139,11 @@ defmodule L1jCore.Character do
 
   @impl true
   def handle_call(:snapshot, _from, state), do: {:reply, state, state}
+
+  def handle_call(:attack, _from, state) do
+    {damage, new_state} = do_attack(state)
+    {:reply, damage, new_state}
+  end
 
   def handle_call({:equip, item}, _from, state) do
     case Inventory.equip(state.inventory, item) do
@@ -210,6 +222,53 @@ defmodule L1jCore.Character do
     AOIGrid.delete(state.id)
     PubSub.broadcast(L1j.PubSub, "world:pc_leaves", {:pc_left, state.id})
     :ok
+  end
+
+  # PC strikes its current target once.
+  defp do_attack(%{target: nil} = state), do: {nil, state}
+
+  defp do_attack(state) do
+    case AOIGrid.nearby(state.x, state.y) |> Enum.find(&(&1.id == state.target)) do
+      nil ->
+        # Target wandered off the grid; clear target.
+        {nil, %{state | target: nil}}
+
+      target ->
+        attacker = %{
+          attack_power: Inventory.attack_power(state.inventory) + (state.level || 1) * 2,
+          damage_variance: 5
+        }
+
+        defender = %{
+          hp: target.hp || 100,
+          defense: target[:defense] || 0
+        }
+
+        {damage, _is_crit, new_hp, dead?} = Combat.resolve(attacker, defender)
+
+        # Notify the NPC if it lives, or broadcast death.
+        if dead? do
+          if String.starts_with?(state.target, "pc_") do
+            L1jCore.Character.damage(state.target, damage)
+          else
+            pid = Registry.lookup_npc(state.target)
+            if pid, do: GenServer.cast(pid, {:damage, damage})
+          end
+        else
+          # Non-lethal hit: route through Character.damage for PCs,
+          # direct NPC cast for NPCs.
+          if String.starts_with?(state.target, "pc_") do
+            L1jCore.Character.damage(state.target, damage)
+          else
+            pid = Registry.lookup_npc(state.target)
+            if pid, do: GenServer.cast(pid, {:damage, damage})
+          end
+
+          PubSub.broadcast(L1j.PubSub, "world:npc_damage", {:npc_damaged, state.target, new_hp})
+        end
+
+        {damage, %{state | target: if(dead?, do: nil, else: state.target)}}
+    end
   end
 
   # Internals --------------------------------------------------------------

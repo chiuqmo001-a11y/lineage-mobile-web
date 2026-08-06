@@ -220,6 +220,12 @@ defmodule L1jLive.GameLive do
   @impl true
   def handle_event("attack", %{"target_id" => tid}, socket) do
     L1jCore.Character.set_target(socket.assigns.character_id, tid)
+    # Kick off the first strike; subsequent attacks come from
+    # the NPC's AI counter-attack loop + the periodic Character
+    # step loop.
+    self_id = socket.assigns.character_id
+    Task.start(fn -> L1jCore.Character.attack_target(self_id) end)
+
     {:noreply, socket}
   end
 
