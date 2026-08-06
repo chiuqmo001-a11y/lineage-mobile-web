@@ -128,10 +128,13 @@ defmodule L1jLive.ChatBarComponent do
         <div class="flex-1"></div>
       </div>
 
-      <%!-- Chat log (scrollable, last 30 messages) --%>
+      <%!-- Chat log (scrollable, last 30 messages).
+          phx-update is intentionally NOT "ignore" — LiveView MUST diff and
+          insert new entries here. The `flex-col-reverse` layout keeps the
+          newest message glued to the visual bottom, so scroll position is
+          preserved automatically when new entries are appended. --%>
       <div
         id="chat-log"
-        phx-update="ignore"
         class="flex flex-col-reverse overflow-y-auto px-2 py-1 text-[11px] leading-snug"
         style="height: 160px;
                border: 1px solid rgba(218,165,32,0.35);
