@@ -135,7 +135,7 @@ defmodule L1jLive.ChatBarComponent do
           preserved automatically when new entries are appended. --%>
       <div
         id="chat-log"
-        class="flex flex-col-reverse overflow-y-auto px-2 py-1 text-[11px] leading-snug"
+        class="flex flex-col-reverse gap-y-1 overflow-y-auto px-2 py-1 text-[11px]"
         style="height: 160px;
                border: 1px solid rgba(218,165,32,0.35);
                border-top: none;
@@ -148,13 +148,13 @@ defmodule L1jLive.ChatBarComponent do
                font-family: serif;"
       >
         <%= for entry <- @messages do %>
-          <div class={row_class(entry.type)}>
+          <div class="leading-tight">
             <% {prefix, prefix_color} = row_prefix(entry, @mode) %>
-            <span style={prefix_color} class="shrink-0">{prefix}</span>
-            <span
-              class={"flex-1 min-w-0 #{msg_class(entry.type)}"}
+            <div style={prefix_color} class="text-[10px] tracking-wide">{prefix}</div>
+            <div
+              class={"#{msg_class(entry.type)} pl-1"}
               style={msg_style(entry.type)}
-            >{entry.msg}</span>
+            >{entry.msg}</div>
           </div>
         <% end %>
 
@@ -253,12 +253,6 @@ defmodule L1jLive.ChatBarComponent do
       "border-radius: 2px 2px 0 0;" <>
       "color: #8B7B3A;"
   end
-
-  # Per-entry CSS class for the row container.
-  defp row_class(:chat), do: "flex gap-1 items-baseline"
-  defp row_class(:whisper_in), do: "flex gap-1 items-baseline"
-  defp row_class(:whisper_out), do: "flex gap-1 items-baseline"
-  defp row_class(:system), do: "flex gap-1 items-baseline"
 
   # Per-type message body styling — gold for normal chat, blue for
   # whispers (incoming cyan, outgoing muted blue), green for system.
