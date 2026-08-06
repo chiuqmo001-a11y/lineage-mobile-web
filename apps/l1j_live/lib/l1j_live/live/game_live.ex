@@ -36,6 +36,9 @@ defmodule L1jLive.GameLive do
       PubSub.subscribe(L1j.PubSub, "world:pc_xp")
       PubSub.subscribe(L1j.PubSub, "world:chat")
       PubSub.subscribe(L1j.PubSub, "world:item_pickup")
+      # Per-character whisper topic — only the owner of this character
+      # subscribes to whispers addressed to them (or echoes of their own).
+      PubSub.subscribe(L1j.PubSub, "whisper:#{id}")
     end
 
     char = L1jCore.Character.get(id)
@@ -189,6 +192,19 @@ defmodule L1jLive.GameLive do
     assign(socket, log: log)
   end
 
+  # Push a chat entry onto the rolling 30-deep chat log.
+  defp push_chat(socket, entry) do
+    msgs = Enum.take([entry | socket.assigns.chat_messages], 30)
+    assign(socket, chat_messages: msgs)
+  end
+
+  defp time_string do
+    {h, m, s} = :erlang.time()
+
+    :io_lib.format("~2..0B:~2..0B:~2..0B", [h, m, s])
+    |> List.to_string()
+  end
+
   # Award XP + items + log entry to the local PC after a kill.
   defp apply_death_rewards(self_id, npc_id, drops, xp_reward, socket) do
     L1jCore.Character.gain_xp(self_id, xp_reward)
@@ -247,12 +263,10 @@ defmodule L1jLive.GameLive do
     {:noreply, socket}
   end
 
-  @impl true
   def handle_event("toggle_inventory", _, socket) do
     {:noreply, assign(socket, inv_open: not socket.assigns.inv_open)}
   end
 
-  @impl true
   def handle_event("attack", %{"target_id" => tid}, socket) do
     L1jCore.Character.set_target(socket.assigns.character_id, tid)
     # Kick off the first strike; subsequent attacks come from
@@ -377,17 +391,60 @@ defmodule L1jLive.GameLive do
     {:noreply, socket}
   end
 
-  def handle_info({:chat, msg}, socket) do
-    msgs = Enum.take([msg | socket.assigns.chat_messages], 5)
-    {:noreply, assign(socket, chat_messages: msgs)}
+  def handle_info({:chat, from, msg, time}, socket) do
+    entry = %{type: :chat, from: from, msg: msg, time: time}
+    {:noreply, push_chat(socket, entry)}
+  end
+
+  def handle_info({:whisper, from, msg, time, target}, socket) do
+    type =
+      if from == socket.assigns[:my_name] || from == "익명의 모험자",
+        do: :whisper_out,
+        else: :whisper_in
+
+    entry = %{
+      type: type,
+      from: from,
+      to: target,
+      msg: msg,
+      time: time
+    }
+
+    {:noreply, push_chat(socket, entry)}
   end
 
   def handle_info({:item_pickup, _id, item_id, count}, socket) do
-    entry = "Picked up #{count}x #{item_id}"
-    {:noreply, socket |> update_log(entry)}
+    entry = %{
+      type: :system,
+      from: "system",
+      msg: "Picked up #{count}x #{item_id}",
+      time: time_string()
+    }
+
+    {:noreply, push_chat(socket, entry)}
   end
 
   def handle_info(_msg, socket), do: {:noreply, socket}
+
+  # Allow deep-linking into specific UI states.
+  # Examples:
+  #   /game?mode=whisper&whisper_target=pc_42
+  @impl Phoenix.LiveView
+  def handle_params(params, _url, socket) do
+    mode =
+      case Map.get(params, "mode") do
+        "whisper" -> :whisper
+        _ -> :all
+      end
+
+    target = Map.get(params, "whisper_target", "") |> to_string()
+
+    {:noreply,
+     assign(socket,
+       initial_mode: mode,
+       whisper_target: target
+     )}
+  end
 
   @impl true
   def render(assigns) do
@@ -572,6 +629,10 @@ defmodule L1jLive.GameLive do
             id="chat-bar"
             messages={@chat_messages}
             log={@log}
+            character_id={@self_id}
+            my_name="익명의 모험자"
+            initial_mode={Map.get(assigns, :initial_mode, :all)}
+            whisper_target={Map.get(assigns, :whisper_target, "")}
           />
         </div>
 
