@@ -194,6 +194,15 @@ defmodule L1jCore.NPC do
 
       state =
         if new_hp == 0 do
+          drops = L1jCore.Loot.roll(state.id)
+          xp_reward = state.xp_reward || 10
+
+          PubSub.broadcast(
+            L1j.PubSub,
+            "world:npc_died",
+            {:npc_died, state.id, state.x, state.y, drops, xp_reward}
+          )
+
           %__MODULE__{state | ai_state: :dead}
         else
           state

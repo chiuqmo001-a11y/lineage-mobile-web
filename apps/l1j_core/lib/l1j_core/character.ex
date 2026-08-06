@@ -84,6 +84,12 @@ defmodule L1jCore.Character do
     if pid, do: GenServer.cast(pid, {:damage, amount})
   end
 
+  @doc "Add experience to a character. Levels up repeatedly if XP crosses the threshold."
+  def gain_xp(id, amount) do
+    pid = Registry.lookup_pc(id)
+    if pid, do: GenServer.cast(pid, {:gain_xp, amount})
+  end
+
   def equip(id, item) do
     pid = Registry.lookup_pc(id)
     if pid, do: GenServer.call(pid, {:equip, item})
@@ -160,6 +166,27 @@ defmodule L1jCore.Character do
     state = %{state | x: state.x + dx * 24.0, y: state.y + dy * 24.0}
     sync_aoi(state)
     PubSub.broadcast(L1j.PubSub, "world:pc_moves", {:pc_moved, state.id, state.x, state.y})
+    {:noreply, state}
+  end
+
+  def handle_cast({:gain_xp, amount}, state) do
+    xp = (state.xp || 0) + amount
+
+    # Level up in a loop in case a big XP grant crosses multiple thresholds.
+    {level, xp} =
+      Enum.reduce_while(1..50, {state.level || 1, xp}, fn _i, {lvl, xp_left} ->
+        needed = L1jCore.LevelCurve.xp_to_next(lvl)
+
+        if xp_left >= needed do
+          {:cont, {lvl + 1, xp_left - needed}}
+        else
+          {:halt, {lvl, xp_left}}
+        end
+      end)
+
+    state = %{state | xp: xp, level: level}
+    sync_aoi(state)
+    PubSub.broadcast(L1j.PubSub, "world:pc_xp", {:pc_xp, state.id, xp, level})
     {:noreply, state}
   end
 
