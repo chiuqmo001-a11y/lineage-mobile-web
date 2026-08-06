@@ -237,7 +237,9 @@ export default {
     ctx.arc(sx, sy, r - 3, 0, Math.PI * 2)
     ctx.stroke()
 
-    if (e.name && e.name !== id) {
+    // Skip the name label on the local player (selected-ring already
+    // identifies them) — but always show names for NPCs and other PCs.
+    if (e.name && !isSelf) {
       ctx.font = "11px serif"
       const tw = ctx.measureText(e.name).width
       const px = sx - tw / 2 - 6
