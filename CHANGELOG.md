@@ -6,8 +6,45 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Added
-- **Zone system (`L1jCore.World.Zone`, `ZoneRegistry`, `ZonePresets`)** —
-  Rectangular zones with `safe?/1`, `pvp?/1`, `level_allowed?/2`,
+- **`L1jCore.Party`** — chat-party module with ETS-backed storage
+  and a counter GenServer. `create/1`, `join/2`, `leave/1`,
+  `party_for/1`, `other_members/1`. Auto-leader rotation on
+  leader-leave. Added to Application supervision tree.
+  PartyTest (7 tests).
+- **`L1jCore.Element`** — fire/water/wind/earth resistance system.
+  `apply/3` reduces damage by resistance (clamped 0..2).
+  `strong_against/1` / `weak_against/1` cycle. ElementTest (7).
+- **`L1jCore.LevelCurve`** — XP-to-next-level curve (polynomial
+  level*50 + level^2/4). `cumulative/1`, `stats_for_level/1`.
+  LevelCurveTest (4).
+- **`L1jCore.Loot`** — per-NPC drop tables. `drops_for/1`,
+  `roll/1` (random), `roll_deterministic/2`. 12 monster types
+  with realistic drop chances (slime_jelly, orc_fang,
+  hp_potion_minor/greater, mp_potion, antidote, bread,
+  town_scroll, gold). LootTest (4).
+- **Character.gain_xp/2** — adds XP, levels up repeatedly if
+  XP crosses multiple thresholds. Broadcasts `world:pc_xp`.
+- **NPC death broadcast** — when an NPC dies, broadcasts
+  `world:npc_died` with drops + xp_reward. GameLive subscribes
+  and awards XP to the local player if within 1,500 px.
+- **GameLive entity broadcast** — on each `world_tick`,
+  re-push the entities snapshot so wandering NPCs enter view.
+  On mount, initialise entities from the AOIGrid.
+- **Log panel** — bottom-center gold-framed panel that shows
+  the last 5 system messages (NPC kills, drops, XP gains).
+- **Default spawn at town_center centre** — first-mount
+  camera frames the city; NPCs are visible from the start.
+
+### Changed
+- `L1jCore.NPC` struct adds `attack_power`, `defense`,
+  `xp_reward`, `color`, `aggro_radius`, `zone`.
+- AI reads per-NPC combat stats instead of module-level
+  constants.
+- AOI Grid `nearby/2` widened from 3×3 to 5×5 cells (~160 px
+  radius) so spawn jitter doesn't drop NPCs outside view.
+- ZoneRegistryTest uses very-large coordinates to avoid
+  colliding with the default 3×3 grid of preset zones.
+- **`L1jCore.World.Zone` / `ZoneRegistry` / `ZonePresets`** —
   `centre/1`, `contains?/3`. GenServer-backed registry with ETS storage,
   `put/get/all/zone_at/delete` API. Nine presets installed at boot via
   `Application.start_phase(:zones, ...)`: `town_center`,

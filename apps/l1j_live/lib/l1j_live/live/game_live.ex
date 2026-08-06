@@ -16,7 +16,13 @@ defmodule L1jLive.GameLive do
   @impl true
   def mount(_params, _session, socket) do
     id = new_character_id()
-    {:ok, _} = ensure_character(id)
+
+    # Spawn the character at the centre of town_center so the
+    # camera frames the city on first mount. NPC rosters that
+    # are anchored to other zones remain visible only after the
+    # player moves; this keeps the first-frame demo intentional.
+    spawn_xy = default_spawn_xy()
+    {:ok, _} = ensure_character(id, spawn_xy)
 
     if connected?(socket) do
       PubSub.subscribe(L1j.PubSub, "world:tick")
@@ -25,29 +31,43 @@ defmodule L1jLive.GameLive do
       PubSub.subscribe(L1j.PubSub, "world:pc_moves")
       PubSub.subscribe(L1j.PubSub, "world:pc_damage")
       PubSub.subscribe(L1j.PubSub, "world:npc_damage")
+      PubSub.subscribe(L1j.PubSub, "world:npc_died")
       PubSub.subscribe(L1j.PubSub, "world:pc_joins")
+      PubSub.subscribe(L1j.PubSub, "world:pc_xp")
     end
 
     char = L1jCore.Character.get(id)
+
+    # Pull initial nearby entities (PCs + NPCs that live within
+    # the AOIGrid near the spawn point).
+    entities = initial_entities(char)
 
     socket =
       socket
       |> assign(
         character_id: id,
-        entities: entity_from_char(char),
+        entities: entities,
         self_id: id,
         tick: 0,
         hp: char_hp(char),
         max_hp: char_max_hp(char),
-        level: char_level(char)
+        level: char_level(char),
+        xp: 0,
+        log: []
       )
 
     # Push initial camera so the canvas hook centres on the
     # character's spawn position right away (not just after a move).
     if connected?(socket) and char do
       socket =
-        push_event(socket, "camera", %{x: char.x, y: char.y, viewport_w: 1024, viewport_h: 768})
+        push_event(socket, "camera", %{
+          x: char.x,
+          y: char.y,
+          viewport_w: 1024,
+          viewport_h: 768
+        })
 
+      socket = push_event(socket, "entities", %{entities: entities})
       {:ok, socket}
     else
       {:ok, socket}
@@ -56,26 +76,40 @@ defmodule L1jLive.GameLive do
 
   defp new_character_id, do: "pc_" <> Integer.to_string(:rand.uniform(10_000))
 
-  defp ensure_character(id) do
-    case L1jCore.Character.start_link(id: id, x: 512, y: 384, name: "you") do
+  defp default_spawn_xy do
+    case L1jCore.World.ZoneRegistry.get(:town_center) do
+      nil -> {512.0, 384.0}
+      zone -> L1jCore.World.Zone.centre(zone)
+    end
+  end
+
+  defp ensure_character(id, {x, y}) do
+    case L1jCore.Character.start_link(id: id, x: x, y: y, name: "you") do
       {:ok, _pid} -> {:ok, :ok}
       {:error, {:already_started, _pid}} -> {:ok, :ok}
     end
   end
 
-  defp entity_from_char(nil), do: %{}
+  defp initial_entities(nil), do: %{}
 
-  defp entity_from_char(char) do
-    %{
+  defp initial_entities(char) do
+    # Map of id -> renderable entity. Includes self + nearby NPCs.
+    me = %{
       char.id => %{
         id: char.id,
-        name: char.name,
+        name: char.name || "you",
         x: char.x,
         y: char.y,
         color: "#22c55e",
-        hp: char.hp
+        hp: char.hp,
+        max_hp: char.max_hp,
+        level: char.level || 1
       }
     }
+
+    nearby = nearby_npc_entities(char.x, char.y)
+
+    Map.merge(me, nearby)
   end
 
   defp char_hp(nil), do: 100
@@ -86,6 +120,70 @@ defmodule L1jLive.GameLive do
 
   defp char_level(nil), do: 1
   defp char_level(char), do: char.level
+
+  # ─── entity snapshot helpers ──────────────────────────────────────────────
+
+  defp nearby_npc_entities(x, y) do
+    # Look at the AOIGrid around (x, y) and resolve each nearby
+    # NPC id back through the World.Registry to its full struct.
+    x
+    |> L1jCore.World.AOIGrid.nearby(y)
+    |> Enum.filter(fn e -> is_binary(e.id) and String.starts_with?(e.id, "npc_") end)
+    |> Enum.reduce(%{}, fn e, acc ->
+      case L1jCore.World.Registry.lookup_npc(e.id) do
+        nil ->
+          acc
+
+        pid when is_pid(pid) ->
+          npc = GenServer.call(pid, :snapshot)
+
+          Map.put(acc, npc.id, %{
+            id: npc.id,
+            name: npc.name,
+            x: npc.x,
+            y: npc.y,
+            color: npc.color || "#f97316",
+            hp: npc.hp,
+            max_hp: npc.max_hp,
+            level: npc.level || 1
+          })
+
+        _ ->
+          acc
+      end
+    end)
+  end
+
+  defp refresh_entities(socket) do
+    char = L1jCore.Character.get(socket.assigns.self_id)
+    initial_entities(char)
+  end
+
+  defp distance_to(socket, npc_id) do
+    case Map.get(socket.assigns.entities, npc_id) do
+      nil ->
+        nil
+
+      %{x: nx, y: ny} ->
+        char = L1jCore.Character.get(socket.assigns.self_id)
+
+        if char do
+          :math.sqrt((char.x - nx) ** 2 + (char.y - ny) ** 2)
+        else
+          nil
+        end
+    end
+  end
+
+  defp format_drops(drops) do
+    drops
+    |> Enum.map_join(", ", fn {id, n} -> "#{n}x #{id}" end)
+  end
+
+  defp update_log(socket, entry) do
+    log = Enum.take([entry | socket.assigns.log], 5)
+    assign(socket, log: log)
+  end
 
   defp character_inventory(id) do
     case L1jCore.Character.get(id) do
@@ -209,7 +307,41 @@ defmodule L1jLive.GameLive do
   end
 
   def handle_info({:world_tick, _}, socket) do
-    {:noreply, push_event(socket, "tick", %{now: System.system_time(:millisecond)})}
+    # Re-push the entity snapshot on each world tick so any NPCs
+    # that wandered into view appear in the canvas.
+    entities = refresh_entities(socket)
+    {:noreply, push_event(socket, "entities", %{entities: entities})}
+  end
+
+  def handle_info({:npc_died, npc_id, _x, _y, drops, xp_reward}, socket) do
+    self_id = socket.assigns.self_id
+    # Award XP to the local player if they're within range.
+    # (In a fuller system this would split among party members.)
+    distance = distance_to(socket, npc_id) || 1_000.0
+
+    socket =
+      if distance <= 1_500.0 do
+        L1jCore.Character.gain_xp(self_id, xp_reward)
+
+        log_entry =
+          "{#{npc_id}} dropped #{format_drops(drops)} (+#{xp_reward} XP)"
+
+        socket
+        |> update_log(log_entry)
+      else
+        socket
+      end
+
+    # Remove the dead NPC from the rendered entities.
+    entities = Map.delete(socket.assigns.entities, npc_id)
+
+    {:noreply,
+     socket |> assign(entities: entities) |> push_event("entities", %{entities: entities})}
+  end
+
+  def handle_info({:pc_xp, _id, xp, level}, socket) do
+    socket = assign(socket, xp: xp, level: level)
+    {:noreply, socket}
   end
 
   def handle_info(_msg, socket), do: {:noreply, socket}
@@ -219,17 +351,22 @@ defmodule L1jLive.GameLive do
     grid_w = 1024
     grid_h = 768
 
+    xp = assigns.xp || 0
+    level = assigns.level || 1
+    xp_to_next = L1jCore.LevelCurve.xp_to_next(level)
+
     char =
       Map.merge(
         %{
           name: "you",
-          level: 1,
+          level: level,
           hp: assigns.hp || 100,
           max_hp: assigns.max_hp || 100,
           mp: 50,
           max_mp: 50,
-          exp: 50,
-          max_exp: 100,
+          exp: xp,
+          max_exp: xp_to_next,
+          xp: xp,
           x: 512.0,
           y: 384.0
         },
@@ -299,6 +436,13 @@ defmodule L1jLive.GameLive do
         />
 
         <div class="flex-1 flex flex-col gap-1">
+          <%= if @log != [] do %>
+            <div class="gold-frame px-2 py-1 max-h-16 overflow-hidden text-[11px] gold-faded-text">
+              <%= for entry <- Enum.reverse(@log) do %>
+                <div>• {entry}</div>
+              <% end %>
+            </div>
+          <% end %>
           <.live_component
             module={L1jLive.ChatBarComponent}
             id="chat-bar"
