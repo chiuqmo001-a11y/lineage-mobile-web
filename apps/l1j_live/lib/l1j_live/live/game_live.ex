@@ -34,6 +34,8 @@ defmodule L1jLive.GameLive do
       PubSub.subscribe(L1j.PubSub, "world:npc_died")
       PubSub.subscribe(L1j.PubSub, "world:pc_joins")
       PubSub.subscribe(L1j.PubSub, "world:pc_xp")
+      PubSub.subscribe(L1j.PubSub, "world:chat")
+      PubSub.subscribe(L1j.PubSub, "world:item_pickup")
     end
 
     char = L1jCore.Character.get(id)
@@ -53,7 +55,8 @@ defmodule L1jLive.GameLive do
         max_hp: char_max_hp(char),
         level: char_level(char),
         xp: 0,
-        log: []
+        log: [],
+        chat_messages: []
       )
 
     # Push initial camera so the canvas hook centres on the
@@ -366,6 +369,16 @@ defmodule L1jLive.GameLive do
     {:noreply, socket}
   end
 
+  def handle_info({:chat, msg}, socket) do
+    msgs = Enum.take([msg | socket.assigns.chat_messages], 5)
+    {:noreply, assign(socket, chat_messages: msgs)}
+  end
+
+  def handle_info({:item_pickup, _id, item_id, count}, socket) do
+    entry = "Picked up #{count}x #{item_id}"
+    {:noreply, socket |> update_log(entry)}
+  end
+
   def handle_info(_msg, socket), do: {:noreply, socket}
 
   @impl true
@@ -458,16 +471,11 @@ defmodule L1jLive.GameLive do
         />
 
         <div class="flex-1 flex flex-col gap-1">
-          <%= if @log != [] do %>
-            <div class="gold-frame px-2 py-1 max-h-16 overflow-hidden text-[11px] gold-faded-text">
-              <%= for entry <- Enum.reverse(@log) do %>
-                <div>• {entry}</div>
-              <% end %>
-            </div>
-          <% end %>
           <.live_component
             module={L1jLive.ChatBarComponent}
             id="chat-bar"
+            messages={@chat_messages}
+            log={@log}
           />
         </div>
 

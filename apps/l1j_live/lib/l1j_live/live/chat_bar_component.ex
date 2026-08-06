@@ -1,17 +1,53 @@
 defmodule L1jLive.ChatBarComponent do
   @moduledoc """
   Bottom chat input bar with chat-mode tabs (Lawful / Text Field).
+
+  Self-contained LiveComponent. When the user submits a chat
+  message it broadcasts on `world:chat`. The parent LiveView
+  subscribes to that topic and appends incoming messages to its
+  own chat log assign, then re-renders this component.
+
+  `handle_info` is intentionally not used here because it's not
+  supported in LiveComponent — see Phoenix LiveView docs.
   """
 
   use L1jLive, :live_component
 
-  attr(:id, :string, default: "chat")
-  attr(:messages, :list, default: [])
+  @impl true
+  def update(assigns, socket) do
+    {:ok,
+     socket
+     |> assign(
+       id: assigns.id,
+       messages: assigns[:messages] || [],
+       log: assigns[:log] || []
+     )}
+  end
+
+  @impl true
+  def handle_event("submit_chat", %{"msg" => msg}, socket)
+      when is_binary(msg) and byte_size(msg) > 0 do
+    Phoenix.PubSub.broadcast(L1j.PubSub, "world:chat", {:chat, msg})
+
+    {:noreply,
+     socket
+     |> push_event("clear_input", %{})}
+  end
+
+  def handle_event("submit_chat", _params, socket), do: {:noreply, socket}
 
   @impl true
   def render(assigns) do
     ~H"""
     <div class="flex-1 flex flex-col gap-1">
+      <%= if @log != [] do %>
+        <div class="gold-frame px-2 py-1 max-h-12 overflow-hidden text-[11px] gold-faded-text">
+          <%= for entry <- Enum.take(Enum.reverse(@log), 3) do %>
+            <div>• {entry}</div>
+          <% end %>
+        </div>
+      <% end %>
+
       <div class="flex items-end gap-1">
         <div class="tab-inactive w-32 h-7 flex items-center justify-center text-[11px] gold-faded-text">
           Lawful
