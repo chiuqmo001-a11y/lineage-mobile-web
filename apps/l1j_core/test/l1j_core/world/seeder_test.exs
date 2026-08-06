@@ -44,8 +44,8 @@ defmodule L1jCore.World.SeederTest do
     end
   end
 
-  test "roster has 12 NPCs" do
-    assert Seeder.roster_size() == 12
+  test "roster has 14 NPCs" do
+    assert Seeder.roster_size() == 14
   end
 
   test "seed!/1 spawns all NPCs" do

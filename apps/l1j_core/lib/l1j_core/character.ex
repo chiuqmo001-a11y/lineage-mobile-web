@@ -97,6 +97,12 @@ defmodule L1jCore.Character do
     if pid, do: GenServer.call(pid, :attack)
   end
 
+  @doc "Add a stackable item to the character's inventory."
+  def add_item(id, item) do
+    pid = Registry.lookup_pc(id)
+    if pid, do: GenServer.cast(pid, {:add_item, item})
+  end
+
   def equip(id, item) do
     pid = Registry.lookup_pc(id)
     if pid, do: GenServer.call(pid, {:equip, item})
@@ -178,6 +184,28 @@ defmodule L1jCore.Character do
     state = %{state | x: state.x + dx * 24.0, y: state.y + dy * 24.0}
     sync_aoi(state)
     PubSub.broadcast(L1j.PubSub, "world:pc_moves", {:pc_moved, state.id, state.x, state.y})
+    {:noreply, state}
+  end
+
+  def handle_cast({:add_item, item}, state) do
+    n = Map.get(item, :count, 1)
+
+    {inv, _leftover} =
+      case Inventory.add(state.inventory, item, n) do
+        {:ok, inv, _leftover} -> {inv, n}
+        {:error, _reason} -> {state.inventory, 0}
+      end
+
+    state = %{state | inventory: inv}
+    sync_aoi(state)
+    broadcast_inventory(state)
+
+    PubSub.broadcast(
+      L1j.PubSub,
+      "world:item_pickup",
+      {:item_pickup, state.id, item.id, n}
+    )
+
     {:noreply, state}
   end
 

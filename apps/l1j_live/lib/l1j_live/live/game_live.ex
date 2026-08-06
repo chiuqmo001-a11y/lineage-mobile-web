@@ -329,6 +329,22 @@ defmodule L1jLive.GameLive do
       if distance <= 1_500.0 do
         L1jCore.Character.gain_xp(self_id, xp_reward)
 
+        # Add each drop item to the PC's inventory if defined.
+        # We look up the canonical item template so the PC gets
+        # the right slot/count fields (not just the id).
+        for {item_id, n} <- drops do
+          case L1jCore.Items.get(item_id) do
+            {:ok, template} ->
+              attrs =
+                Map.merge(template, %{slot: Map.get(template, :slot, :bag_1), count: n})
+
+              L1jCore.Character.add_item(self_id, attrs)
+
+            :error ->
+              :ok
+          end
+        end
+
         log_entry =
           "{#{npc_id}} dropped #{format_drops(drops)} (+#{xp_reward} XP)"
 

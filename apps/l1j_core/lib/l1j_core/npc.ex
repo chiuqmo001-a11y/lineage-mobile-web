@@ -228,7 +228,9 @@ defmodule L1jCore.NPC do
       y: state.y,
       hp: state.hp,
       defense: state.defense || 0,
-      attack_power: state.attack_power || 0
+      attack_power: state.attack_power || 0,
+      color: state.color || "#f97316",
+      name: state.name || "mob"
     })
   end
 

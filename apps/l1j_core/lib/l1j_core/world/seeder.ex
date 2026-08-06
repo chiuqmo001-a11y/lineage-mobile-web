@@ -134,6 +134,28 @@ defmodule L1jCore.World.Seeder do
       zone: :dragon_lair_outer
     },
 
+    # Town Center (Lv 1+) — friendly NPCs
+    %{
+      id: "town_guard",
+      name: "Town Guard",
+      hp: 200,
+      attack_power: 8,
+      defense: 10,
+      xp: 0,
+      color: "#3B5BDB",
+      zone: :town_center
+    },
+    %{
+      id: "town_merchant",
+      name: "Merchant",
+      hp: 60,
+      attack_power: 0,
+      defense: 0,
+      xp: 0,
+      color: "#FFD700",
+      zone: :town_center
+    },
+
     # Dragon Lair Core (Lv 36+) — boss
     %{
       id: "dragon_boss",
