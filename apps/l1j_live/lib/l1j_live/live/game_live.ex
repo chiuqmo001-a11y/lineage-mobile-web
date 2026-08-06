@@ -426,7 +426,15 @@ defmodule L1jLive.GameLive do
     ~H"""
     <div id="game-root" class="relative min-h-screen text-slate-100 flex flex-col bg-game overflow-hidden">
       <!-- Top bar: HUD with name + level orb + HP/MP/EXP bars -->
-      <header class="px-4 py-2 border-b border-yellow-900/40" style="background: rgba(20, 15, 8, 0.85);">
+      <header
+        class="px-4 py-2"
+        style="background:
+                 linear-gradient(180deg, rgba(40,30,18,0.92), rgba(15,10,6,0.92));
+               border-bottom: 2px solid #8B7B3A;
+               box-shadow:
+                 inset 0 -1px 0 rgba(0,0,0,0.7),
+                 0 2px 8px rgba(0,0,0,0.6);"
+      >
         <div class="flex items-center justify-between gap-4">
           <.live_component
             module={L1jLive.HUDComponent}
@@ -443,7 +451,15 @@ defmodule L1jLive.GameLive do
 
             <a
               href="/characters"
-              class="text-[11px] gold-faded-text hover:gold-text px-2 py-1 gold-frame"
+              class="text-[11px] font-bold tracking-widest uppercase px-3 py-1 rounded transition"
+              style="color: #DAA520;
+                     font-family: serif;
+                     text-shadow: 0 1px 1px rgba(0,0,0,0.9);
+                     background: linear-gradient(180deg, rgba(60,45,28,0.5), rgba(20,15,8,0.5));
+                     border: 1px solid rgba(218,165,32,0.5);
+                     box-shadow:
+                       inset 0 1px 0 rgba(255,215,0,0.25),
+                       inset 0 -1px 0 rgba(0,0,0,0.5);"
             >
               ← 캐릭터
             </a>
@@ -454,40 +470,76 @@ defmodule L1jLive.GameLive do
       <!-- Main canvas area: tile background + JS-rendered entities -->
       <main class="flex-1 relative overflow-hidden bg-game">
         <div class="absolute inset-0 flex items-center justify-center">
-          <div class="relative">
+          <div
+            class="relative"
+            style="border: 3px solid #8B7B3A;
+                   border-radius: 4px;
+                   box-shadow:
+                     inset 0 0 0 1px rgba(255,215,0,0.3),
+                     0 0 32px rgba(0,0,0,0.85),
+                     0 8px 24px rgba(0,0,0,0.8);"
+          >
             <canvas
               id="world"
               phx-hook="GameCanvas"
               width={@grid_w}
               height={@grid_h}
-              class="rounded shadow-2xl border-2 border-yellow-900/60"
+              class="block"
             >
             </canvas>
-            <div class="absolute top-2 left-2 npc-name-plate">
+            <!-- Tile-info overlay -->
+            <div
+              class="absolute top-2 left-2 text-[10px] tracking-wider"
+              style="background: rgba(0,0,0,0.65);
+                     border: 1px solid rgba(255,215,0,0.3);
+                     border-radius: 2px;
+                     padding: 2px 8px;
+                     color: #DAA520;
+                     font-family: serif;
+                     text-shadow: 0 1px 1px rgba(0,0,0,0.9);"
+            >
               tile 32×32 · entities {map_size(@entities)}
             </div>
           </div>
         </div>
 
-        <%!-- Right-edge INV toggle button --%>
+        <%!-- Right-edge INV toggle button (fixed to viewport so it stays anchored
+            regardless of any main width quirks in headless capture). --%>
         <button
           phx-click="toggle_inventory"
           title="Toggle Inventory (I)"
-          class={
-            "absolute z-20 w-6 h-16 flex items-center justify-center text-xs font-bold border border-yellow-900/60 rounded-l shadow transition top-1/2 -translate-y-1/2 text-black " <>
-              if @inv_open do
-                "right-[280px] bg-yellow-700/80 hover:bg-yellow-600"
-              else
-                "right-0 bg-yellow-600 hover:bg-yellow-500"
-              end
-          }
+          class="flex items-center justify-center text-xs font-bold transition"
+          style="position: fixed;
+                 top: 50%;
+                 right: 296px;
+                 transform: translateY(-50%);
+                 width: 28px;
+                 height: 80px;
+                 z-index: 30;
+                 background:
+                   linear-gradient(180deg, rgba(60,45,28,0.85), rgba(20,15,8,0.95));
+                 border: 2px solid #8B7B3A;
+                 border-right: none;
+                 border-radius: 4px 0 0 4px;
+                 box-shadow:
+                   inset 0 1px 0 rgba(255,215,0,0.35),
+                   inset 0 -1px 0 rgba(0,0,0,0.6),
+                   -2px 0 6px rgba(0,0,0,0.6);
+                 color: #DAA520;
+                 font-family: serif;
+                 text-shadow: 0 1px 1px rgba(0,0,0,0.9);"
         >
-          <span style="writing-mode: vertical-rl;">INV</span>
+          <span class="writing-vertical text-[10px] tracking-widest uppercase">
+            {if @inv_open, do: "▶", else: "◀ INV"}
+          </span>
         </button>
 
         <div
           id="inv-overlay"
-          class={"absolute top-0 right-0 h-full z-10 transition-transform duration-200 " <> if @inv_open, do: "translate-x-0", else: "translate-x-full"}
+          class={"absolute top-0 h-full z-10 transition-transform duration-200 " <>
+            if @inv_open,
+              do: "right-0 translate-x-0",
+              else: "right-0 translate-x-full"}
         >
           <.live_component
             module={L1jLive.InventoryComponent}
@@ -496,17 +548,25 @@ defmodule L1jLive.GameLive do
             inventory={character_inventory(@self_id)}
           />
         </div>
-        </main>
+      </main>
 
       <!-- Bottom HUD: status window + chat + hotkeys -->
-      <footer class="px-4 py-2 flex items-end gap-3 border-t border-yellow-900/40" style="background: rgba(20, 15, 8, 0.85);">
+      <footer
+        class="px-4 py-2 flex items-end gap-3 shrink-0"
+        style="background:
+                 linear-gradient(180deg, rgba(15,10,6,0.92), rgba(40,30,18,0.92));
+               border-top: 2px solid #8B7B3A;
+               box-shadow:
+                 inset 0 1px 0 rgba(0,0,0,0.7),
+                 0 -2px 8px rgba(0,0,0,0.6);"
+      >
         <.live_component
           module={L1jLive.StatusWindowComponent}
           id="status-window"
           character={@char}
         />
 
-        <div class="flex-1 flex flex-col gap-1">
+        <div class="flex-1 min-w-0 flex flex-col gap-1 overflow-hidden">
           <.live_component
             module={L1jLive.ChatBarComponent}
             id="chat-bar"

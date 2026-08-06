@@ -27,7 +27,7 @@ defmodule L1jLive.HUDComponent do
       )
 
     ~H"""
-    <div class="flex items-stretch gap-3">
+    <div class="flex items-stretch gap-3" id="hud-root">
       <.level_orb level={@level} />
       <.right_panel
         name={@name}
@@ -48,10 +48,25 @@ defmodule L1jLive.HUDComponent do
   defp level_orb(assigns) do
     ~H"""
     <div
-      class="w-20 h-20 flex items-center justify-center text-center gold-text text-lg font-bold"
-      style="background-image: url('/images/ui/level_orb.svg'); background-size: 100% 100%;"
+      class="relative flex items-center justify-center text-center font-bold"
+      style="width: 64px; height: 64px;
+             background-image: url('/images/ui/level_orb.svg');
+             background-size: 100% 100%;
+             background-repeat: no-repeat;"
+      title="Level {@level}"
     >
-      Lv {@level}
+      <!-- Subtle inner glow ring -->
+      <div
+        class="absolute inset-1 rounded-full pointer-events-none"
+        style="background: radial-gradient(circle at 35% 30%, rgba(255,215,0,0.25), transparent 60%);"
+      >
+      </div>
+      <div class="relative flex flex-col items-center leading-none" style="color: #DAA520;
+                   font-family: serif;
+                   text-shadow: 0 1px 2px rgba(0,0,0,0.95), 0 0 2px rgba(0,0,0,0.8);">
+        <span class="text-[8px] uppercase tracking-widest" style="color: #B8860B;">Lv</span>
+        <span class="text-2xl">{@level}</span>
+      </div>
     </div>
     """
   end
@@ -67,13 +82,34 @@ defmodule L1jLive.HUDComponent do
 
   defp right_panel(assigns) do
     ~H"""
-    <div class="flex-1 min-w-64">
-      <div class="gold-text font-bold text-sm mb-1">
-        {@name}
+    <div class="flex-1 min-w-64 flex flex-col justify-center gap-1">
+      <!-- Character name plate -->
+      <div
+        class="flex items-center gap-2 px-2 py-0.5"
+        style="background:
+                 linear-gradient(180deg, rgba(40,30,18,0.7), rgba(15,10,6,0.7));
+               border: 1px solid rgba(218,165,32,0.4);
+               border-radius: 3px;
+               box-shadow:
+                 inset 0 1px 0 rgba(255,215,0,0.25),
+                 inset 0 -1px 0 rgba(0,0,0,0.5);"
+      >
+        <span class="text-[8px] uppercase tracking-widest" style="color: #8B7B3A;">Adventurer</span>
+        <span class="text-sm font-bold" style="color: #DAA520;
+                                                font-family: serif;
+                                                text-shadow: 0 1px 2px rgba(0,0,0,0.95);">
+          {@name}
+        </span>
       </div>
+
+      <!-- HP bar -->
       <.bar fill_class="hp-bar-fill" bg="#3A1F1F" pct={@hp_pct} label="HP" value={@hp} max={@max_hp} />
+
+      <!-- MP bar -->
       <.bar fill_class="mp-bar-fill" bg="#1A2A4A" pct={@mp_pct} label="MP" value={@mp} max={@max_mp} />
-      <.bar fill_class="exp-bar-fill" bg="#3A2818" pct={@exp_pct} label="" value={0} max={0} />
+
+      <!-- EXP bar -->
+      <.bar fill_class="exp-bar-fill" bg="#3A2818" pct={@exp_pct} label="EXP" value={0} max={0} show_pct />
     </div>
     """
   end
@@ -84,18 +120,31 @@ defmodule L1jLive.HUDComponent do
   attr(:label, :string, default: "")
   attr(:value, :integer, default: 0)
   attr(:max, :integer, default: 0)
+  attr(:show_pct, :boolean, default: false)
 
   defp bar(assigns) do
     ~H"""
-    <div class={"relative #{if @label == "", do: "h-2", else: "h-3.5 mb-1"} bar-frame"} style={"background: #{@bg};"}>
+    <div
+      class={"relative #{if @label == "", do: "h-1.5", else: "h-3.5 mb-0.5"} bar-frame overflow-hidden"}
+      style={"background: #{@bg};"}
+    >
       <div
         class={"absolute inset-y-0 left-0 #{@fill_class} rounded-r"}
-        style={"width: #{@pct}%; transition: width 0.3s;"}
+        style={"width: #{@pct}%; transition: width 0.4s ease-out;"}
       >
       </div>
       <%= if @label != "" do %>
-        <div class="absolute inset-0 flex items-center justify-center text-[10px] font-bold text-white drop-shadow">
-          {@label} {@value}/{@max}
+        <div class="absolute inset-0 flex items-center justify-between px-2 text-[10px] font-bold leading-none"
+             style="color: #FFF;
+                    text-shadow: 0 1px 2px rgba(0,0,0,0.95), 0 0 1px rgba(0,0,0,0.8);">
+          <span class="tracking-wider" style="color: #fcd34d;">{@label}</span>
+          <span class="tabular-nums">
+            <%= if @show_pct do %>
+              {@pct}%
+            <% else %>
+              {@value}/{@max}
+            <% end %>
+          </span>
         </div>
       <% end %>
     </div>
