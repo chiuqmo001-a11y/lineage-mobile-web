@@ -147,8 +147,11 @@ defmodule L1jLive.ChatBarComponent do
         <%= for entry <- @messages do %>
           <div class={row_class(entry.type)}>
             <% {prefix, prefix_color} = row_prefix(entry, @mode) %>
-            <span style={prefix_color}>{prefix}</span>
-            <span class={msg_class(entry.type)} style={msg_style(entry.type)}>{entry.msg}</span>
+            <span style={prefix_color} class="shrink-0">{prefix}</span>
+            <span
+              class={"flex-1 min-w-0 #{msg_class(entry.type)}"}
+              style={msg_style(entry.type)}
+            >{entry.msg}</span>
           </div>
         <% end %>
 

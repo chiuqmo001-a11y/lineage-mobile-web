@@ -52,7 +52,7 @@ defmodule L1jLive.InventoryComponent do
 
   @impl true
   def render(assigns) do
-    grouped = group_by_section(assigns.inventory)
+    assigns = assign(assigns, :grouped, group_by_section(assigns.inventory))
 
     ~H"""
     <div
@@ -99,7 +99,7 @@ defmodule L1jLive.InventoryComponent do
           Equipment
         </div>
         <div class="grid grid-cols-4 gap-1">
-          <%= for slot <- grouped.equipment do %>
+          <%= for slot <- @grouped.equipment do %>
             <.slot_cell slot_data={slot} myself={@myself} />
           <% end %>
         </div>
@@ -117,7 +117,7 @@ defmodule L1jLive.InventoryComponent do
           Bag
         </div>
         <div class="grid grid-cols-6 gap-1">
-          <%= for slot <- grouped.bag do %>
+          <%= for slot <- @grouped.bag do %>
             <.slot_cell slot_data={slot} myself={@myself} />
           <% end %>
         </div>
@@ -211,18 +211,22 @@ defmodule L1jLive.InventoryComponent do
   # ---- helpers ----
 
   defp group_by_section(inventory) do
-    Enum.reduce(inventory, %{equipment: fill_section(@equip_slots), bag: fill_section(@bag_slots)}, fn item, acc ->
-      cond do
-        item.slot in @equip_slots ->
-          update_in(acc, [:equipment], &replace_by_slot(&1, item))
+    Enum.reduce(
+      inventory,
+      %{equipment: fill_section(@equip_slots), bag: fill_section(@bag_slots)},
+      fn item, acc ->
+        cond do
+          item.slot in @equip_slots ->
+            update_in(acc, [:equipment], &replace_by_slot(&1, item))
 
-        item.slot in @bag_slots ->
-          update_in(acc, [:bag], &replace_by_slot(&1, item))
+          item.slot in @bag_slots ->
+            update_in(acc, [:bag], &replace_by_slot(&1, item))
 
-        true ->
-          acc
+          true ->
+            acc
+        end
       end
-    end)
+    )
   end
 
   defp fill_section(slots) do
@@ -241,12 +245,12 @@ defmodule L1jLive.InventoryComponent do
   defp slot_letter(:amulet), do: "Am"
   defp slot_letter(:ring), do: "Rg"
   defp slot_letter(:belt), do: "Bl"
-  defp slot_letter(:"bag_1"), do: "B1"
-  defp slot_letter(:"bag_2"), do: "B2"
-  defp slot_letter(:"bag_3"), do: "B3"
-  defp slot_letter(:"bag_4"), do: "B4"
-  defp slot_letter(:"bag_5"), do: "B5"
-  defp slot_letter(:"bag_6"), do: "B6"
+  defp slot_letter(:bag_1), do: "B1"
+  defp slot_letter(:bag_2), do: "B2"
+  defp slot_letter(:bag_3), do: "B3"
+  defp slot_letter(:bag_4), do: "B4"
+  defp slot_letter(:bag_5), do: "B5"
+  defp slot_letter(:bag_6), do: "B6"
   defp slot_letter(other), do: other |> Atom.to_string() |> String.slice(0, 2) |> String.upcase()
 
   # Short label shown centered when slot is empty.
@@ -257,17 +261,17 @@ defmodule L1jLive.InventoryComponent do
   defp slot_short(:amulet), do: "AM"
   defp slot_short(:ring), do: "RG"
   defp slot_short(:belt), do: "BL"
-  defp slot_short(:"bag_1"), do: "1"
-  defp slot_short(:"bag_2"), do: "2"
-  defp slot_short(:"bag_3"), do: "3"
-  defp slot_short(:"bag_4"), do: "4"
-  defp slot_short(:"bag_5"), do: "5"
-  defp slot_short(:"bag_6"), do: "6"
+  defp slot_short(:bag_1), do: "1"
+  defp slot_short(:bag_2), do: "2"
+  defp slot_short(:bag_3), do: "3"
+  defp slot_short(:bag_4), do: "4"
+  defp slot_short(:bag_5), do: "5"
+  defp slot_short(:bag_6), do: "6"
   defp slot_short(other), do: Atom.to_string(other) |> String.slice(0, 3) |> String.upcase()
 
   defp weight_of(inventory) do
     inventory
-    |> Enum.map(&((&1.count || 1)))
+    |> Enum.map(&(&1.count || 1))
     |> Enum.sum()
   end
 end
