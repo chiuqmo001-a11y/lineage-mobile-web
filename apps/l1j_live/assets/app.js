@@ -15,6 +15,14 @@ let liveSocket = new LiveSocket("/live", Socket, {
 
 liveSocket.connect()
 
+// Global listener: when any LiveComponent pushes "clear_input", wipe
+// the matching chat input. Used by ChatBarComponent after submit.
+window.addEventListener("phx:clear_input", () => {
+  document.querySelectorAll('input[name="msg"]').forEach((i) => {
+    i.value = ""
+  })
+})
+
 // --------------------------------------------------------------------------
 // Browserbase / sandboxed WebSocket fallback:
 // In some headless browser environments (notably Browserbase without

@@ -20,6 +20,13 @@ defmodule L1jLive.ChatBarComponent do
   use L1jLive, :live_component
 
   @impl true
+  def mount(socket) do
+    {:ok,
+     socket
+     |> assign(msg_input: "", pending_submit: false)}
+  end
+
+  @impl true
   def update(assigns, socket) do
     # Allow the parent to force an initial mode via attr, e.g. for
     # deep-linking straight into whisper view (?mode=whisper).
@@ -59,40 +66,68 @@ defmodule L1jLive.ChatBarComponent do
     {:noreply, assign(socket, whisper_target: String.trim(target))}
   end
 
+  # Sync the input's value to server-side state so that the "Enter"
+  # button — which uses `type="button"` to avoid double-firing with
+  # the form's submit handler — can broadcast the current value
+  # without needing to capture the input from the DOM directly.
+  def handle_event("chat_typed", %{"msg" => msg}, socket) do
+    {:noreply, assign(socket, msg_input: msg || "")}
+  end
+
+  def handle_event("chat_typed", _params, socket), do: {:noreply, socket}
+
+  # Click path: button is `type="button"` and dispatches the live event
+  # directly using the last value cached by `chat_typed`.
+  def handle_event("send_chat_click", _params, socket) do
+    broadcast_and_clear(socket, socket.assigns.msg_input)
+  end
+
+  # Form submit path: Enter key inside `<input>` triggers this, with
+  # the typed value in `msg`.
   def handle_event("submit_chat", %{"msg" => msg}, socket)
       when is_binary(msg) and byte_size(msg) > 0 do
-    msg = String.trim(msg)
-    from = socket.assigns.my_name
-    time = time_string()
-
-    case socket.assigns.mode do
-      :all ->
-        Phoenix.PubSub.broadcast(L1j.PubSub, "world:chat", {:chat, from, msg, time})
-
-      :whisper ->
-        target = socket.assigns.whisper_target
-
-        if byte_size(target) > 0 do
-          # Whisper is delivered to (a) the target's personal topic and
-          # (b) the sender's own topic, so the sender also sees an echo.
-          Phoenix.PubSub.broadcast(
-            L1j.PubSub,
-            "whisper:#{target}",
-            {:whisper, from, msg, time, target}
-          )
-
-          Phoenix.PubSub.broadcast(
-            L1j.PubSub,
-            "whisper:#{socket.assigns.character_id}",
-            {:whisper, from, msg, time, target}
-          )
-        end
-    end
-
-    {:noreply, push_event(socket, "clear_input", %{})}
+    broadcast_and_clear(socket, msg)
   end
 
   def handle_event("submit_chat", _params, socket), do: {:noreply, socket}
+
+  defp broadcast_and_clear(socket, raw_msg) do
+    msg = raw_msg |> to_string() |> String.trim()
+
+    if byte_size(msg) > 0 do
+      from = socket.assigns.my_name
+      time = time_string()
+
+      case socket.assigns.mode do
+        :all ->
+          Phoenix.PubSub.broadcast(L1j.PubSub, "world:chat", {:chat, from, msg, time})
+
+        :whisper ->
+          target = socket.assigns.whisper_target
+
+          if byte_size(target) > 0 do
+            # Whisper is delivered to (a) the target's personal topic and
+            # (b) the sender's own topic, so the sender also sees an echo.
+            Phoenix.PubSub.broadcast(
+              L1j.PubSub,
+              "whisper:#{target}",
+              {:whisper, from, msg, time, target}
+            )
+
+            Phoenix.PubSub.broadcast(
+              L1j.PubSub,
+              "whisper:#{socket.assigns.character_id}",
+              {:whisper, from, msg, time, target}
+            )
+          end
+      end
+    end
+
+    {:noreply,
+     socket
+     |> push_event("clear_input", %{})
+     |> assign(msg_input: "")}
+  end
 
   @impl true
   def render(assigns) do
@@ -197,11 +232,15 @@ defmodule L1jLive.ChatBarComponent do
               else: "캐릭터 또는 단어 내리티다..."
           }
           autocomplete="off"
+          phx-change="chat_typed"
+          phx-target={@myself}
           class="flex-1 bg-transparent border-none outline-none text-[12px]"
           style={input_style(@mode)}
         />
         <button
-          type="submit"
+          type="button"
+          phx-click="send_chat_click"
+          phx-target={@myself}
           class="ml-2 px-3 text-[10px] font-bold tracking-widest uppercase rounded"
           style="color: #DAA520;
                  font-family: serif;
