@@ -262,17 +262,21 @@ defmodule L1jLive.ChatBarComponent do
 
   # Per-type message body styling — gold for normal chat, blue for
   # whispers (incoming cyan, outgoing muted blue), green for system.
+  # Use `break-words` (overflow-wrap: anywhere) so long messages wrap
+  # to the next line inside the chat-log; we deliberately do NOT use
+  # `truncate` here because `white-space: nowrap` would force the text
+  # onto a single horizontal line and overflow the panel.
   defp msg_class(:chat),
-    do: "truncate"
+    do: "break-words"
 
   defp msg_class(:whisper_in),
-    do: "truncate"
+    do: "break-words"
 
   defp msg_class(:whisper_out),
-    do: "truncate italic"
+    do: "break-words italic"
 
   defp msg_class(:system),
-    do: "truncate italic"
+    do: "break-words italic"
 
   defp msg_style(:chat) do
     "color: #f1f5f9;"
