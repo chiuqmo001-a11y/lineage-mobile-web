@@ -56,7 +56,8 @@ defmodule L1jLive.GameLive do
         level: char_level(char),
         xp: 0,
         log: [],
-        chat_messages: []
+        chat_messages: [],
+        inv_open: true
       )
 
     # Push initial camera so the canvas hook centres on the
@@ -247,6 +248,11 @@ defmodule L1jLive.GameLive do
   end
 
   @impl true
+  def handle_event("toggle_inventory", _, socket) do
+    {:noreply, assign(socket, inv_open: not socket.assigns.inv_open)}
+  end
+
+  @impl true
   def handle_event("attack", %{"target_id" => tid}, socket) do
     L1jCore.Character.set_target(socket.assigns.character_id, tid)
     # Kick off the first strike; subsequent attacks come from
@@ -418,7 +424,7 @@ defmodule L1jLive.GameLive do
       )
 
     ~H"""
-    <div id="game-root" class="min-h-screen text-slate-100 flex flex-col bg-game">
+    <div id="game-root" class="relative min-h-screen text-slate-100 flex flex-col bg-game overflow-hidden">
       <!-- Top bar: HUD with name + level orb + HP/MP/EXP bars -->
       <header class="px-4 py-2 border-b border-yellow-900/40" style="background: rgba(20, 15, 8, 0.85);">
         <div class="flex items-center justify-between gap-4">
@@ -462,7 +468,35 @@ defmodule L1jLive.GameLive do
             </div>
           </div>
         </div>
-      </main>
+
+        <%!-- Right-edge INV toggle button --%>
+        <button
+          phx-click="toggle_inventory"
+          title="Toggle Inventory (I)"
+          class={
+            "absolute z-20 w-6 h-16 flex items-center justify-center text-xs font-bold border border-yellow-900/60 rounded-l shadow transition top-1/2 -translate-y-1/2 text-black " <>
+              if @inv_open do
+                "right-[280px] bg-yellow-700/80 hover:bg-yellow-600"
+              else
+                "right-0 bg-yellow-600 hover:bg-yellow-500"
+              end
+          }
+        >
+          <span style="writing-mode: vertical-rl;">INV</span>
+        </button>
+
+        <div
+          id="inv-overlay"
+          class={"absolute top-0 right-0 h-full z-10 transition-transform duration-200 " <> if @inv_open, do: "translate-x-0", else: "translate-x-full"}
+        >
+          <.live_component
+            module={L1jLive.InventoryComponent}
+            id="inv"
+            character_id={@self_id}
+            inventory={character_inventory(@self_id)}
+          />
+        </div>
+        </main>
 
       <!-- Bottom HUD: status window + chat + hotkeys -->
       <footer class="px-4 py-2 flex items-end gap-3 border-t border-yellow-900/40" style="background: rgba(20, 15, 8, 0.85);">
@@ -482,13 +516,6 @@ defmodule L1jLive.GameLive do
         </div>
 
         <.live_component module={L1jLive.HotkeyBarComponent} id="hotkeys" />
-
-        <.live_component
-          module={L1jLive.InventoryComponent}
-          id="inv"
-          character_id={@self_id}
-          inventory={character_inventory(@self_id)}
-        />
       </footer>
     </div>
     """
