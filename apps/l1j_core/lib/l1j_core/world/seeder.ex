@@ -3,25 +3,160 @@ defmodule L1jCore.World.Seeder do
   Spawns a fixed roster of NPCs at application start so the demo
   always has something to interact with.
 
-  Each NPC lives near the spawn point (512, 384). Real games would
-  load these from a template table.
+  Each NPC entry has a `zone` field that places it inside the
+  matching Zone's rectangle. Real games would load these from
+  a template table.
   """
 
   alias L1jCore.NPC
+  alias L1jCore.World.ZoneRegistry
 
+  # 12 NPCs across the world. Each entry is a keyword list;
+  # we pass it to `NPC.start_link/1`.
   @roster [
-    %{id: "slime_1", name: "Green Slime", x: 400.0, y: 384.0, hp: 30},
-    %{id: "slime_2", name: "Red Slime", x: 624.0, y: 384.0, hp: 35},
-    %{id: "goblin_1", name: "Goblin", x: 512.0, y: 280.0, hp: 60},
-    %{id: "wolf_1", name: "Wolf", x: 460.0, y: 480.0, hp: 70},
-    %{id: "orc_1", name: "Orc Warrior", x: 600.0, y: 470.0, hp: 120}
+    # Starter Field (Lv 1-9) — slimes & rats
+    %{
+      id: "slime_green",
+      name: "Green Slime",
+      hp: 25,
+      attack_power: 5,
+      defense: 2,
+      xp: 8,
+      color: "#7BD389",
+      zone: :starter_field
+    },
+    %{
+      id: "slime_red",
+      name: "Red Slime",
+      hp: 35,
+      attack_power: 7,
+      defense: 3,
+      xp: 12,
+      color: "#F87171",
+      zone: :starter_field
+    },
+    %{
+      id: "rat",
+      name: "Giant Rat",
+      hp: 18,
+      attack_power: 4,
+      defense: 1,
+      xp: 5,
+      color: "#A78BFA",
+      zone: :starter_field
+    },
+    %{
+      id: "spider",
+      name: "Forest Spider",
+      hp: 30,
+      attack_power: 8,
+      defense: 2,
+      xp: 14,
+      color: "#71717A",
+      zone: :starter_field
+    },
+
+    # West Road (Lv 1-14) — goblins & wolves
+    %{
+      id: "goblin",
+      name: "Goblin Scout",
+      hp: 60,
+      attack_power: 12,
+      defense: 5,
+      xp: 28,
+      color: "#84CC16",
+      zone: :west_road
+    },
+    %{
+      id: "wolf",
+      name: "Wolf",
+      hp: 80,
+      attack_power: 14,
+      defense: 4,
+      xp: 35,
+      color: "#94A3B8",
+      zone: :west_road
+    },
+
+    # West Forest (Lv 8-24) — tougher mobs
+    %{
+      id: "orc_warrior",
+      name: "Orc Warrior",
+      hp: 150,
+      attack_power: 22,
+      defense: 10,
+      xp: 70,
+      color: "#16A34A",
+      zone: :west_forest
+    },
+    %{
+      id: "troll",
+      name: "Forest Troll",
+      hp: 200,
+      attack_power: 28,
+      defense: 12,
+      xp: 95,
+      color: "#65A30D",
+      zone: :west_forest
+    },
+
+    # West Marsh (Lv 14-30)
+    %{
+      id: "skeleton",
+      name: "Skeleton",
+      hp: 280,
+      attack_power: 35,
+      defense: 15,
+      xp: 130,
+      color: "#E5E7EB",
+      zone: :west_marsh
+    },
+    %{
+      id: "lizardman",
+      name: "Lizardman",
+      hp: 360,
+      attack_power: 40,
+      defense: 18,
+      xp: 160,
+      color: "#10B981",
+      zone: :west_marsh
+    },
+
+    # Dragon Lair Outer (Lv 24-45)
+    %{
+      id: "dragon_fledgling",
+      name: "Dragon Fledgling",
+      hp: 600,
+      attack_power: 65,
+      defense: 28,
+      xp: 280,
+      color: "#DC2626",
+      zone: :dragon_lair_outer
+    },
+
+    # Dragon Lair Core (Lv 36+) — boss
+    %{
+      id: "dragon_boss",
+      name: "Ancient Dragon",
+      hp: 4000,
+      attack_power: 180,
+      defense: 90,
+      xp: 1500,
+      color: "#7F1D1D",
+      zone: :dragon_lair_core
+    }
   ]
 
   @doc "Spawn the demo NPC roster. Idempotent — already-started NPCs are skipped."
   def seed! do
-    for npc <- @roster do
+    for npc_template <- @roster do
+      pos = spawn_pos_for(npc_template.zone)
+
       args =
-        for {k, v} <- npc, do: {k, v}
+        npc_template
+        |> Map.put(:x, pos.x)
+        |> Map.put(:y, pos.y)
+        |> Enum.map(fn {k, v} -> {k, v} end)
 
       case NPC.start_link(args) do
         {:ok, _pid} -> :ok
@@ -37,4 +172,27 @@ defmodule L1jCore.World.Seeder do
 
   @doc "Return the roster for inspection (tests / docs)."
   def roster, do: @roster
+
+  @doc "Roster filtered by zone."
+  def roster_for_zone(zone_id) do
+    Enum.filter(@roster, &(&1.zone == zone_id))
+  end
+
+  defp spawn_pos_for(zone_id) do
+    case ZoneRegistry.get(zone_id) do
+      nil ->
+        # Default fallback — world centre.
+        %{x: 2048.0, y: 2048.0}
+
+      zone ->
+        # Place near zone centre with a small random offset.
+        # Jitter is kept under ~256 px so the NPC always lands
+        # within the central AOI cell — callers that look at the
+        # AOIGrid via `nearby/2` will find it.
+        {cx, cy} = L1jCore.World.Zone.centre(zone)
+        jitter_x = (:rand.uniform() - 0.5) * 96.0
+        jitter_y = (:rand.uniform() - 0.5) * 96.0
+        %{x: cx + jitter_x, y: cy + jitter_y}
+    end
+  end
 end

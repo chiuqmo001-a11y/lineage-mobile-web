@@ -13,19 +13,18 @@ defmodule L1jCore.NPC.AI do
   individual NPC templates can override them.
   """
 
+  alias L1jCore.Combat
   alias L1jCore.World.AOIGrid
-  alias L1jCore.NPC
 
   require Logger
 
-  @aggro_radius 96
-  @flee_hp_ratio 0.2
-  @patrol_radius 64
-  @combat_damage_min 2
-  @combat_damage_max 6
+  @aggro_radius 200.0
+  @low_hp_ratio 0.30
+  @combat_damage_min 3
+  @combat_damage_max 10
+  @patrol_radius 100.0
 
-  @spec step(NPC.t(), integer(), keyword()) ::
-          {NPC.ai_state(), float(), float(), [NPC.event()]}
+  @doc "Single tick of the FSM."
   def step(npc, delta_ms, opts \\ []) do
     case npc.ai_state do
       :idle -> idle(npc, delta_ms, opts)
@@ -33,114 +32,183 @@ defmodule L1jCore.NPC.AI do
       :aggro -> aggro(npc, delta_ms, opts)
       :combat -> combat(npc, delta_ms, opts)
       :flee -> flee(npc, delta_ms, opts)
-      :dead -> {:dead, 0.0, 0.0, []}
+      :dead -> {:no_change, 0.0, 0.0, [{:broadcast, :still_dead, npc.id}]}
     end
   end
 
-  # ─── State transitions ────────────────────────────────────────────────────
+  # ─── idle ──────────────────────────────────────────────────────────────────
+  # Loiter around spawn; if a PC wanders into aggro radius, transition to :aggro.
+  # If HP < low_hp threshold → :flee.
 
   defp idle(npc, _delta_ms, opts) do
     cond do
       low_hp?(npc) ->
         {:flee, 0.0, 0.0, [{:broadcast, :hp_changed, npc.id, npc.hp}]}
 
-      pc = nearest_pc_within(npc, @aggro_radius) ->
+      pc = nearest_pc_within(npc, npc.aggro_radius || @aggro_radius) ->
         {:aggro, 0.0, 0.0,
-         [{:transition, :aggro}, {:target, pc.id}, {:broadcast, :aggro, npc.id, pc.id}]}
+         [
+           {:broadcast, :aggro, npc.id, pc.id},
+           {:set_target, pc.id}
+         ]}
 
       true ->
         handle_idle_wander(npc, opts)
     end
   end
 
-  defp handle_idle_wander(_npc, opts) do
-    if :rand.uniform() < Keyword.get(opts, :idle_to_patrol_chance, 0.3) do
-      {dx, dy} = random_direction()
-      {:patrol, dx, dy, [{:transition, :patrol}]}
-    else
-      {:idle, 0.0, 0.0, []}
-    end
+  defp handle_idle_wander(_npc, _opts) do
+    {:patrol, 0.0, 0.0, [{:broadcast, :idle_wander, "lurking"}]}
   end
+
+  # ─── patrol ────────────────────────────────────────────────────────────────
 
   defp patrol(npc, _delta_ms, opts) do
-    case nearest_pc_within(npc, @aggro_radius) do
-      nil ->
-        # Wander a bit, then drift back to idle if we wander too far.
-        if outside_patrol?(npc) or
-             :rand.uniform() < Keyword.get(opts, :patrol_to_idle_chance, 0.4) do
-          {:idle, 0.0, 0.0, [{:transition, :idle}]}
-        else
-          {:patrol, npc.patrol_dx, npc.patrol_dy, []}
-        end
+    cond do
+      low_hp?(npc) ->
+        {:flee, 0.0, 0.0, [{:broadcast, :hp_changed, npc.id, npc.hp}]}
 
-      pc ->
+      pc = nearest_pc_within(npc, npc.aggro_radius || @aggro_radius) ->
         {:aggro, 0.0, 0.0,
-         [{:transition, :aggro}, {:target, pc.id}, {:broadcast, :aggro, npc.id, pc.id}]}
+         [
+           {:broadcast, :aggro, npc.id, pc.id},
+           {:set_target, pc.id}
+         ]}
+
+      true ->
+        dx = npc.patrol_dx * npc.speed
+        dy = npc.patrol_dy * npc.speed
+
+        # Bounce off patrol_home boundary.
+        {dx, dy, patrol_dx, patrol_dy} =
+          clamp_to_home(npc, dx, dy, npc.patrol_dx, npc.patrol_dy, opts)
+
+        {:patrol, dx, dy,
+         [
+           {:set_patrol_dir, patrol_dx, patrol_dy},
+           {:broadcast, :patrolling, npc.id}
+         ]}
     end
   end
+
+  defp clamp_to_home(npc, dx, dy, pdx, pdy, _opts) do
+    hx = npc.patrol_home_x || npc.x
+    hy = npc.patrol_home_y || npc.y
+    radius = npc.patrol_radius || @patrol_radius
+
+    cond do
+      npc.x + dx < hx - radius ->
+        {0.0, 0.0, 1.0, 0.0}
+
+      npc.x + dx > hx + radius ->
+        {0.0, 0.0, -1.0, 0.0}
+
+      npc.y + dy < hy - radius ->
+        {0.0, 0.0, 0.0, 1.0}
+
+      npc.y + dy > hy + radius ->
+        {0.0, 0.0, 0.0, -1.0}
+
+      true ->
+        {dx, dy, pdx, pdy}
+    end
+  end
+
+  # ─── aggro ─────────────────────────────────────────────────────────────────
 
   defp aggro(npc, _delta_ms, _opts) do
-    case find_target(npc) do
-      nil ->
-        # Lost target — back to idle.
-        {:idle, 0.0, 0.0, [{:target, nil}, {:transition, :idle}]}
+    target = find_target(npc)
 
-      target ->
-        dx = (target.x - npc.x) / max(distance(npc, target), 1.0) * npc.speed
-        dy = (target.y - npc.y) / max(distance(npc, target), 1.0) * npc.speed
-        {:combat, dx, dy, [{:transition, :combat}]}
-    end
-  end
+    cond do
+      target == nil ->
+        {:idle, 0.0, 0.0, [{:broadcast, :lost_target, npc.id}]}
 
-  defp combat(npc, _delta_ms, _opts) do
-    case find_target(npc) do
-      nil ->
-        {:idle, 0.0, 0.0, [{:target, nil}, {:transition, :idle}]}
+      distance(npc, target) > (npc.aggro_radius || @aggro_radius) * 1.5 ->
+        {:patrol, 0.0, 0.0, [{:broadcast, :lost_target, npc.id}]}
 
-      target ->
-        cond do
-          low_hp?(npc) ->
-            # Flee!
-            {:flee, -npc.speed, 0.0,
-             [{:transition, :flee}, {:broadcast, :flee, npc.id, target.id}]}
-
-          distance(npc, target) > @aggro_radius * 1.5 ->
-            # Target escaped.
-            {:patrol, 0.0, 0.0,
-             [{:transition, :patrol}, {:broadcast, :chase_lost, npc.id, target.id}]}
-
-          true ->
-            dx = (target.x - npc.x) / max(distance(npc, target), 1.0) * npc.speed
-            dy = (target.y - npc.y) / max(distance(npc, target), 1.0) * npc.speed
-
-            damage = @combat_damage_min + :rand.uniform(@combat_damage_max - @combat_damage_min)
-
-            {:combat, dx, dy,
-             [
-               {:attack, npc.id, target.id, damage},
-               {:broadcast, :combat, npc.id, target.id, damage}
-             ]}
+      true ->
+        # Move toward target; if we're close enough, enter combat.
+        if distance(npc, target) <= 32.0 do
+          {:combat, 0.0, 0.0, [{:broadcast, :engage, npc.id, target.id}]}
+        else
+          dx = (target.x - npc.x) / max(distance(npc, target), 1.0) * npc.speed
+          dy = (target.y - npc.y) / max(distance(npc, target), 1.0) * npc.speed
+          {:aggro, dx, dy, [{:broadcast, :chasing, npc.id, target.id}]}
         end
     end
   end
 
-  defp flee(npc, _delta_ms, _opts) do
-    case find_target(npc) do
-      nil ->
-        # Safe — rest.
-        {:idle, 0.0, 0.0,
-         [{:broadcast, :safe, npc.id}, {:transition, :idle}, {:regen, npc.max_hp}]}
+  # ─── combat ────────────────────────────────────────────────────────────────
 
-      target ->
-        dx = -(target.x - npc.x) / max(distance(npc, target), 1.0) * npc.speed * 1.2
-        dy = -(target.y - npc.y) / max(distance(npc, target), 1.0) * npc.speed * 1.2
-        {:flee, dx, dy, []}
+  defp combat(npc, _delta_ms, _opts) do
+    target = find_target(npc)
+
+    cond do
+      target == nil ->
+        {:idle, 0.0, 0.0, [{:broadcast, :target_lost, npc.id}]}
+
+      low_hp?(npc) ->
+        {:flee, 0.0, 0.0,
+         [
+           {:broadcast, :fleeing, npc.id},
+           {:broadcast, :hp_changed, npc.id, npc.hp}
+         ]}
+
+      distance(npc, target) > 48.0 ->
+        # Target moved out of melee range — chase.
+        dx = (target.x - npc.x) / max(distance(npc, target), 1.0) * npc.speed
+        dy = (target.y - npc.y) / max(distance(npc, target), 1.0) * npc.speed
+        {:aggro, dx, dy, [{:broadcast, :re_chase, npc.id, target.id}]}
+
+      true ->
+        # Attack.
+        {damage, _is_crit, _new_hp, _dead?} =
+          Combat.resolve(
+            %{
+              attack_power: npc.attack_power || 10,
+              damage_variance: @combat_damage_max - @combat_damage_min
+            },
+            %{defense: target.defense || 0, hp: target.hp || 100}
+          )
+
+        dx = 0.0
+        dy = 0.0
+
+        {:combat, dx, dy,
+         [
+           {:attack, npc.id, target.id, damage}
+         ]}
     end
   end
 
-  # ─── Helpers ──────────────────────────────────────────────────────────────
+  # ─── flee ──────────────────────────────────────────────────────────────────
 
-  defp low_hp?(npc), do: npc.hp <= npc.max_hp * @flee_hp_ratio
+  defp flee(npc, _delta_ms, _opts) do
+    target = find_target(npc)
+
+    {dx, dy} =
+      if target do
+        # Run *away* from target.
+        dist = max(distance(npc, target), 1.0)
+        {-((target.x - npc.x) / dist) * npc.speed, -((target.y - npc.y) / dist) * npc.speed}
+      else
+        {0.0, 0.0}
+      end
+
+    if npc.hp < npc.max_hp * 0.10 do
+      {:dead, dx, dy,
+       [{:broadcast, :died, npc.id}, {:broadcast, :xp_drop, npc.id, npc.xp_reward}]}
+    else
+      {:flee, dx, dy, [{:broadcast, :running, npc.id}]}
+    end
+  end
+
+  # ─── helpers ───────────────────────────────────────────────────────────────
+
+  defp low_hp?(%{hp: hp, max_hp: max_hp}) when max_hp > 0, do: hp / max_hp < @low_hp_ratio
+  defp low_hp?(_), do: false
+
+  defp distance(a, b), do: :math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2)
 
   defp nearest_pc_within(npc, radius) do
     AOIGrid.nearby(npc.x, npc.y)
@@ -151,24 +219,15 @@ defmodule L1jCore.NPC.AI do
     |> Enum.min_by(&distance(npc, &1), fn -> nil end)
   end
 
-  defp find_target(%{target: nil}), do: nil
+  defp find_target(npc) do
+    case npc.target do
+      nil ->
+        nearest_pc_within(npc, npc.aggro_radius || @aggro_radius)
 
-  defp find_target(%{target: id} = npc) do
-    AOIGrid.nearby(npc.x, npc.y)
-    |> Enum.find(&(&1.id == id))
-  end
-
-  defp distance(a, b), do: :math.sqrt(:math.pow(a.x - b.x, 2) + :math.pow(a.y - b.y, 2))
-
-  defp outside_patrol?(%{patrol_home_x: nil}), do: false
-
-  defp outside_patrol?(%{patrol_home_x: hx, patrol_home_y: hy, x: x, y: y}) do
-    :math.sqrt(:math.pow(x - hx, 2) + :math.pow(y - hy, 2)) > @patrol_radius
-  end
-
-  defp random_direction do
-    dx = (:rand.uniform(5) - 3) * 1.0
-    dy = (:rand.uniform(3) - 2) * 1.0
-    {dx, dy}
+      _ ->
+        # Refresh target from grid.
+        AOIGrid.nearby(npc.x, npc.y)
+        |> Enum.find(fn e -> e.id == npc.target end)
+    end
   end
 end

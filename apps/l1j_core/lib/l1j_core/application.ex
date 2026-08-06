@@ -15,6 +15,8 @@ defmodule L1jCore.Application do
       L1jCore.NPCRegistry,
       # Character name table (Registry) — used by Character via-tuple
       L1jCore.CharacterRegistry,
+      # Zone registry GenServer — zone descriptors.
+      L1jCore.World.ZoneRegistry,
       # AOI Grid — entity spatial partitioning (32px cells).
       L1jCore.World.AOIGrid,
       # Game loop ticker — drives all simulation steps
@@ -38,6 +40,12 @@ defmodule L1jCore.Application do
       L1jCore.World.Seeder.seed!()
     end
 
+    :ok
+  end
+
+  # Install default zone layout. Always runs.
+  def start_phase(:zones, :ok) do
+    L1jCore.World.ZonePresets.install_all()
     :ok
   end
 

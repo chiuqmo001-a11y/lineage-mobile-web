@@ -99,7 +99,10 @@ defmodule L1jCore.World.AOIGrid do
   defp nearby(cells, cell_size, x, y) do
     {cx, cy} = cell_of(cell_size, x, y)
 
-    for dx <- -1..1, dy <- -1..1, reduce: [] do
+    # 5×5 cell neighbourhood (~160px radius) — wide enough that
+    # spawn jitter (~200px) lands NPCs in the visible window for
+    # `GameLive`'s first render.
+    for dx <- -2..2, dy <- -2..2, reduce: [] do
       acc -> acc ++ Map.get(cells, {cx + dx, cy + dy}, [])
     end
   end

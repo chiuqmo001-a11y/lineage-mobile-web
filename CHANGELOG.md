@@ -6,12 +6,63 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Added
-- **`L1jCore.World.Camera`** — pure-functional camera that always
-  centres on a target world coord. Supports `world_to_screen/3`,
-  `screen_to_world/3`, `follow/3` (clamped to world bounds),
-  `visible_rect/1`, `in_viewport?/3`. Used by the GameLive + JS
-  canvas hook to give a "character stays in the middle, world
-  scrolls underneath" feel.
+- **Zone system (`L1jCore.World.Zone`, `ZoneRegistry`, `ZonePresets`)** —
+  Rectangular zones with `safe?/1`, `pvp?/1`, `level_allowed?/2`,
+  `centre/1`, `contains?/3`. GenServer-backed registry with ETS storage,
+  `put/get/all/zone_at/delete` API. Nine presets installed at boot via
+  `Application.start_phase(:zones, ...)`: `town_center`,
+  `starter_field`, `west_road`, `west_forest`, `west_marsh`,
+  `north_steppe`, `dragon_lair_outer`, `dragon_lair_core`,
+  `desert_outpost`. ZoneTest + ZoneRegistryTest.
+- **NPC roster expansion (5 → 12)** — 12 monsters across 6 zones with
+  per-NPC `attack_power`, `defense`, `xp_reward`, `color`,
+  `aggro_radius`, `zone` fields. From `slime_green` (Lv 1) to
+  `dragon_boss` (Lv 36+, boss with hp 4000 / xp 1500). The NPC
+  GenServer struct grew 6 new fields. AI now reads `attack_power`,
+  `defense`, `xp_reward`, `aggro_radius` from the NPC struct
+  rather than module attributes.
+- **Inventory.stack/3** — stackable item placement with `stack_size`
+  cap, bag-slot reuse, automatic merging into existing stacks,
+  and `count_of/2` aggregate lookup.
+- **Inventory.use/2** — consumable use decrements count by 1 and
+  clears the slot at 0.
+- **Items catalog extension** — 4 equipment + 6 consumables
+  (`hp_potion_minor`, `hp_potion_greater`, `mp_potion`, `antidote`,
+  `bread`, `town_scroll`) + 2 drop materials (`slime_jelly`,
+  `orc_fang`) + 1 currency (`gold`). Each consumable carries an
+  `effect: %{type: ..., amount: ...}` payload.
+- **AI combat resolution** uses `L1jCore.Combat.resolve/2` so the
+  same damage formula (attack − defense/2 + variance, 10% crit)
+  handles every attack path consistently. AI now passes
+  `defender: %{defense, hp}` to `Combat.resolve` so the death check
+  works against AOIGrid entities.
+- **AOI Grid nearby widened** from 3×3 to 5×5 cells (~160 px radius)
+  so spawn jitter (~100 px) lands entities inside the visible
+  window on first render.
+- **Seeder refactor** — `@roster` entries now declare a `zone:`
+  field and `spawn_pos_for/1` looks up the zone centre from the
+  registry (with a tight 96-px jitter) instead of hard-coded
+  coords. SeederTest covers zone assignment and AOIGrid placement.
+
+### Changed
+- `L1jCore.NPC` struct: added `attack_power`, `defense`, `xp_reward`,
+  `color`, `aggro_radius`, `zone`.
+- `L1jCore.NPC.AI.combat/3` returns `Combat.resolve/2`'s 4-tuple
+  and broadcasts the damage value.
+- `L1jCore.NPC.AI.aggro/3` emits `{:set_target, ...}` events
+  (was `{:target, ...}`).
+- `L1jCore.NPC.AI.dead/3` keeps emitting a `:still_dead` heartbeat
+  broadcast so observers can confirm corpse retention.
+
+### Fixed
+- `Combat.resolve/2` now safely handles `defender` maps that lack
+  `hp` (defaults to 100).
+- ZoneRegistry test isolation: unique zone IDs per test so cross-
+  test contamination from previous runs is impossible.
+
+### Removed
+- Hardcoded NPC spawn positions in `Seeder` — derived from zone
+  centres instead.
 - **`L1jCore.World.CameraTest`** — 6 unit tests covering world
   bounds clamping, follow, world↔screen round-trip,
   `in_viewport?/3`.

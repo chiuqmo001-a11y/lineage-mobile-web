@@ -66,7 +66,13 @@ defmodule L1jCore.NPC do
     :patrol_home_x,
     :patrol_home_y,
     :patrol_dx,
-    :patrol_dy
+    :patrol_dy,
+    :attack_power,
+    :defense,
+    :xp_reward,
+    :color,
+    :aggro_radius,
+    :zone
   ]
 
   @default_ai_state :idle
@@ -113,13 +119,15 @@ defmodule L1jCore.NPC do
 
   @impl true
   def init(opts) do
+    hp = Keyword.get(opts, :hp, 50)
+
     state = %__MODULE__{
       id: Keyword.fetch!(opts, :id),
       name: Keyword.get(opts, :name, "mob"),
       x: Keyword.get(opts, :x, 100) * 1.0,
       y: Keyword.get(opts, :y, 100) * 1.0,
-      hp: Keyword.get(opts, :hp, 50),
-      max_hp: Keyword.get(opts, :max_hp, 50),
+      hp: hp,
+      max_hp: Keyword.get(opts, :max_hp, hp),
       speed: Keyword.get(opts, :speed, @default_speed),
       tick_rate_ms: Keyword.get(opts, :tick_rate_ms, @default_tick_rate),
       ai_state: @default_ai_state,
@@ -127,7 +135,13 @@ defmodule L1jCore.NPC do
       patrol_home_x: Keyword.get(opts, :patrol_home_x),
       patrol_home_y: Keyword.get(opts, :patrol_home_y),
       patrol_dx: 1.0,
-      patrol_dy: 0.0
+      patrol_dy: 0.0,
+      attack_power: Keyword.get(opts, :attack_power, 10),
+      defense: Keyword.get(opts, :defense, 5),
+      xp_reward: Keyword.get(opts, :xp, 10),
+      color: Keyword.get(opts, :color, "#9333ea"),
+      aggro_radius: Keyword.get(opts, :aggro_radius, 200.0),
+      zone: Keyword.get(opts, :zone)
     }
 
     state = %{
