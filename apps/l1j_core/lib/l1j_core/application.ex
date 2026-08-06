@@ -17,6 +17,8 @@ defmodule L1jCore.Application do
       L1jCore.CharacterRegistry,
       # Zone registry GenServer — zone descriptors.
       L1jCore.World.ZoneRegistry,
+      # Party registry GenServer — shared XP / chat groups.
+      L1jCore.Party,
       # AOI Grid — entity spatial partitioning (32px cells).
       L1jCore.World.AOIGrid,
       # Game loop ticker — drives all simulation steps

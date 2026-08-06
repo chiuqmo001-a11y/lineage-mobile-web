@@ -21,7 +21,7 @@ defmodule L1jCore.World.ZoneRegistryTest do
   end
 
   test "put/1 and get/1 roundtrip" do
-    z = test_zone(:zr_put_get_roundtrip, 0, 0)
+    z = test_zone(:zr_put_get_roundtrip, 100_000, 100_000)
     :ok = ZoneRegistry.put(z)
     assert ZoneRegistry.get(:zr_put_get_roundtrip) == z
   end
@@ -31,11 +31,13 @@ defmodule L1jCore.World.ZoneRegistryTest do
   end
 
   test "zone_at/2 finds the zone for a coord" do
-    :ok = ZoneRegistry.put(test_zone(:zr_a, 0, 0))
-    :ok = ZoneRegistry.put(test_zone(:zr_b, 200, 200))
+    # Use very large coordinates that won't collide with the
+    # default 3×3 grid of preset zones (which spans 0..4096).
+    :ok = ZoneRegistry.put(test_zone(:zr_a, 100_000, 100_000))
+    :ok = ZoneRegistry.put(test_zone(:zr_b, 200_000, 200_000))
 
-    assert ZoneRegistry.zone_at(50, 50).id == :zr_a
-    assert ZoneRegistry.zone_at(250, 250).id == :zr_b
-    assert ZoneRegistry.zone_at(5_000, 5_000) == nil
+    assert ZoneRegistry.zone_at(100_050, 100_050).id == :zr_a
+    assert ZoneRegistry.zone_at(200_050, 200_050).id == :zr_b
+    assert ZoneRegistry.zone_at(500_000, 500_000) == nil
   end
 end
