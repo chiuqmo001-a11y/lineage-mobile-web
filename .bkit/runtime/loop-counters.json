@@ -3,6 +3,26 @@
     "/home/yescom/_projects/l1j-web/CLAUDE.md": {
       "count": 1,
       "ts": 1786029179604
+    },
+    "/home/yescom/_projects/l1j-web/apps/l1j_live/lib/l1j_live/live/inventory_component.ex": {
+      "count": 1,
+      "ts": 1786030726246
+    },
+    "/home/yescom/_projects/l1j-web/apps/l1j_live/lib/l1j_live/live/hud_component.ex": {
+      "count": 1,
+      "ts": 1786030735493
+    },
+    "/home/yescom/_projects/l1j-web/apps/l1j_live/lib/l1j_live/live/status_window_component.ex": {
+      "count": 1,
+      "ts": 1786030747287
+    },
+    "/home/yescom/_projects/l1j-web/apps/l1j_live/lib/l1j_live/live/hotkey_bar_component.ex": {
+      "count": 1,
+      "ts": 1786030756190
+    },
+    "/home/yescom/_projects/l1j-web/apps/l1j_live/lib/l1j_live/live/chat_bar_component.ex": {
+      "count": 2,
+      "ts": 1786031819181
     }
   }
 }

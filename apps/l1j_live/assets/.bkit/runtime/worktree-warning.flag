@@ -1,0 +1,8 @@
+{
+  "detectedAt": "2026-08-06T15:46:38.272Z",
+  "toplevel": "/home/yescom/_projects/l1j-web",
+  "gitDir": "/home/yescom/_projects/l1j-web/.git",
+  "gitCommonDir": "/home/.git",
+  "issue": "https://github.com/anthropics/claude-code/issues/46808",
+  "message": "git worktree detected — Claude Code hooks may not fire (issue #46808). Run bkit from the primary repository if hook-driven automation is required."
+}
