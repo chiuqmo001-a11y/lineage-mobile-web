@@ -38,7 +38,19 @@ defmodule L1jLive.Router do
 
     live("/home_live", HomeLive)
     live("/characters", CharacterSelectLive)
-    live("/game", GameLive)
+  end
+
+  # `/game` lives in its own live_session so the router can attach
+  # a session: callback. The callback runs in the Plug stage, which
+  # is the only place Phoenix LiveView actually persists session
+  # writes to the cookie. See `L1jLive.Session` for how the
+  # character_id is minted / reused.
+  scope "/", L1jLive do
+    pipe_through(:browser)
+
+    live_session :game, session: {L1jLive.Session, :build, []} do
+      live("/game", GameLive)
+    end
   end
 
   scope "/api", L1jLive do

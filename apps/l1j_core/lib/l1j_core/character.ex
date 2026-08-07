@@ -311,6 +311,7 @@ defmodule L1jCore.Character do
   defp sync_aoi(state) do
     AOIGrid.put(%{
       id: state.id,
+      name: state.name,
       x: state.x,
       y: state.y,
       hp: state.hp,

@@ -14,8 +14,13 @@ defmodule L1jLive.GameLive do
   alias L1jCore.Items
 
   @impl true
-  def mount(_params, _session, socket) do
-    id = new_character_id()
+  def mount(_params, session, socket) do
+    # Reuse the session-stored character_id (cookie) when the same
+    # browser reconnects so a F5 doesn't roll a new PC. The static
+    # (disconnected) mount also runs once before the WebSocket mount,
+    # so this branching keeps both passes in sync. The cookie itself
+    # is managed by `L1jLive.Session.build/1` (router stage).
+    id = session["character_id"] || new_character_id()
 
     # Spawn the character at the centre of town_center so the
     # camera frames the city on first mount. NPC rosters that
@@ -33,6 +38,7 @@ defmodule L1jLive.GameLive do
       PubSub.subscribe(L1j.PubSub, "world:npc_damage")
       PubSub.subscribe(L1j.PubSub, "world:npc_died")
       PubSub.subscribe(L1j.PubSub, "world:pc_joins")
+      PubSub.subscribe(L1j.PubSub, "world:pc_leaves")
       PubSub.subscribe(L1j.PubSub, "world:pc_xp")
       PubSub.subscribe(L1j.PubSub, "world:chat")
       PubSub.subscribe(L1j.PubSub, "world:item_pickup")
@@ -61,6 +67,7 @@ defmodule L1jLive.GameLive do
         log: [],
         chat_messages: [],
         inv_open: true,
+        my_name: guest_name(id),
         debug_world: debug_world_snapshot(id)
       )
 
@@ -82,7 +89,19 @@ defmodule L1jLive.GameLive do
     end
   end
 
-  defp new_character_id, do: "pc_" <> Integer.to_string(:rand.uniform(10_000))
+  # 32-bit hex (4.29B space) — birthday-paradox boundaries are
+  # far beyond any local dev demo, so we don't bother with retry.
+  defp new_character_id do
+    "pc_" <>
+      (:rand.uniform(0xFFFFFFFF)
+       |> Integer.to_string(16)
+       |> String.downcase()
+       |> String.pad_leading(8, "0"))
+  end
+
+  # Guest nickname = id without the pc_ prefix. Stable for the life
+  # of the session, so chat whispers and entity labels never drift.
+  defp guest_name(id), do: "Guest-" <> String.replace_prefix(id, "pc_", "")
 
   defp default_spawn_xy do
     case L1jCore.World.ZoneRegistry.get(:town_center) do
@@ -92,7 +111,7 @@ defmodule L1jLive.GameLive do
   end
 
   defp ensure_character(id, {x, y}) do
-    case L1jCore.Character.start_link(id: id, x: x, y: y, name: "you") do
+    case L1jCore.Character.start_link(id: id, x: x, y: y, name: guest_name(id)) do
       {:ok, _pid} -> {:ok, :ok}
       {:error, {:already_started, _pid}} -> {:ok, :ok}
     end
@@ -386,15 +405,47 @@ defmodule L1jLive.GameLive do
   def handle_info({:pc_moved, id, x, y}, socket) do
     entities = socket.assigns.entities
 
+    # Carry the existing entity's name across move updates so the
+    # canvas label (Guest-<hex>) stays stable. pc_joined populated
+    # it first; AOIGrid now also has `name` per entity.
+    existing = Map.get(entities, id, %{})
+    name = Map.get(existing, :name, id)
+
     entities =
       Map.put(entities, id, %{
         id: id,
-        name: id,
+        name: name,
         x: x,
         y: y,
         color: "#22c55e"
       })
 
+    {:noreply, push_event(socket, "entities", %{entities: entities})}
+  end
+
+  def handle_info({:pc_joined, snapshot}, socket) do
+    # Ignore our own broadcast — we already added self in initial_entities.
+    if snapshot.id == socket.assigns.character_id do
+      {:noreply, socket}
+    else
+      entities =
+        Map.put(socket.assigns.entities, snapshot.id, %{
+          id: snapshot.id,
+          name: snapshot.name,
+          x: snapshot.x,
+          y: snapshot.y,
+          color: "#22c55e",
+          hp: snapshot.hp,
+          max_hp: snapshot.max_hp,
+          level: snapshot.level || 1
+        })
+
+      {:noreply, push_event(socket, "entities", %{entities: entities})}
+    end
+  end
+
+  def handle_info({:pc_left, id}, socket) do
+    entities = Map.delete(socket.assigns.entities, id)
     {:noreply, push_event(socket, "entities", %{entities: entities})}
   end
 
@@ -709,7 +760,7 @@ defmodule L1jLive.GameLive do
             messages={@chat_messages}
             log={@log}
             character_id={@self_id}
-            my_name="익명의 모험자"
+            my_name={@my_name}
             initial_mode={Map.get(assigns, :initial_mode, :all)}
             whisper_target={Map.get(assigns, :whisper_target, "")}
           />
