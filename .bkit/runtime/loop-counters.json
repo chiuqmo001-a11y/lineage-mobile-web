@@ -15,6 +15,42 @@
     "/home/yescom/_projects/l1j-web/apps/l1j_live/test/l1j_live/session_test.exs": {
       "count": 1,
       "ts": 1786101368210
+    },
+    "/home/yescom/.claude/plans/woolly-enchanting-dream.md": {
+      "count": 1,
+      "ts": 1786101773012
+    },
+    "/home/yescom/_projects/l1j-web/.claude/worktrees/feat-character-class-gender/apps/l1j_core/lib/l1j_core/class.ex": {
+      "count": 1,
+      "ts": 1786102003539
+    },
+    "/home/yescom/_projects/l1j-web/.claude/worktrees/feat-character-class-gender/apps/l1j_core/lib/l1j_core/gender.ex": {
+      "count": 1,
+      "ts": 1786102010387
+    },
+    "/home/yescom/_projects/l1j-web/.claude/worktrees/feat-character-class-gender/apps/l1j_persistence/priv/repo/migrations/20260807000002_add_class_to_characters.exs": {
+      "count": 1,
+      "ts": 1786102089158
+    },
+    "/home/yescom/_projects/l1j-web/.claude/worktrees/feat-character-class-gender/apps/l1j_live/lib/l1j_live/live/character_select_live.ex": {
+      "count": 1,
+      "ts": 1786102140609
+    },
+    "/home/yescom/_projects/l1j-web/.claude/worktrees/feat-character-class-gender/apps/l1j_core/test/l1j_core/class_test.exs": {
+      "count": 1,
+      "ts": 1786102385402
+    },
+    "/home/yescom/_projects/l1j-web/.claude/worktrees/feat-character-class-gender/apps/l1j_core/test/l1j_core/gender_test.exs": {
+      "count": 1,
+      "ts": 1786102388178
+    },
+    "/home/yescom/_projects/l1j-web/apps/l1j_live/lib/l1j_live/entities_sync.ex": {
+      "count": 2,
+      "ts": 1786103857755
+    },
+    "/home/yescom/_projects/l1j-web/apps/l1j_live/test/l1j_live/entities_sync_test.exs": {
+      "count": 1,
+      "ts": 1786103816542
     }
   }
 }

@@ -1,37 +1,14 @@
 {
   "version": "1.0",
-  "enabled": true,
+  "enabled": false,
   "teamName": "",
   "feature": "",
   "pdcaPhase": "plan",
   "orchestrationPattern": "leader",
   "ctoAgent": "fable",
   "startedAt": "2026-08-07T10:53:08.178Z",
-  "lastUpdated": "2026-08-07T11:13:01.379Z",
-  "teammates": [
-    {
-      "id": "ab3c6c280ac59562a",
-      "name": "Explore",
-      "role": "Explore",
-      "model": "sonnet",
-      "status": "completed",
-      "currentTask": null,
-      "taskId": null,
-      "startedAt": "2026-08-07T10:53:08.180Z",
-      "lastActivityAt": "2026-08-07T10:55:30.739Z"
-    },
-    {
-      "id": "a0ae0ded7a67ca649",
-      "name": "Plan",
-      "role": "Plan",
-      "model": "sonnet",
-      "status": "completed",
-      "currentTask": null,
-      "taskId": null,
-      "startedAt": "2026-08-07T10:57:49.475Z",
-      "lastActivityAt": "2026-08-07T10:59:04.074Z"
-    }
-  ],
+  "lastUpdated": "2026-08-07T11:40:03.498Z",
+  "teammates": [],
   "progress": {
     "totalTasks": 0,
     "completedTasks": 0,
