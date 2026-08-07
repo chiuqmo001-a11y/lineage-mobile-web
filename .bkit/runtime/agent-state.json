@@ -1,14 +1,37 @@
 {
   "version": "1.0",
-  "enabled": false,
+  "enabled": true,
   "teamName": "",
   "feature": "",
   "pdcaPhase": "plan",
   "orchestrationPattern": "leader",
   "ctoAgent": "fable",
-  "startedAt": "2026-08-06T17:25:48.769Z",
-  "lastUpdated": "2026-08-07T05:03:06.199Z",
-  "teammates": [],
+  "startedAt": "2026-08-07T10:53:08.178Z",
+  "lastUpdated": "2026-08-07T11:13:01.379Z",
+  "teammates": [
+    {
+      "id": "ab3c6c280ac59562a",
+      "name": "Explore",
+      "role": "Explore",
+      "model": "sonnet",
+      "status": "completed",
+      "currentTask": null,
+      "taskId": null,
+      "startedAt": "2026-08-07T10:53:08.180Z",
+      "lastActivityAt": "2026-08-07T10:55:30.739Z"
+    },
+    {
+      "id": "a0ae0ded7a67ca649",
+      "name": "Plan",
+      "role": "Plan",
+      "model": "sonnet",
+      "status": "completed",
+      "currentTask": null,
+      "taskId": null,
+      "startedAt": "2026-08-07T10:57:49.475Z",
+      "lastActivityAt": "2026-08-07T10:59:04.074Z"
+    }
+  ],
   "progress": {
     "totalTasks": 0,
     "completedTasks": 0,
@@ -17,5 +40,5 @@
     "pendingTasks": 0
   },
   "recentMessages": [],
-  "sessionId": "befbeb0f-227a-40d3-a904-33227c1d3fe8"
+  "sessionId": "d7c23126-4919-4df4-8987-725c2f30dfd2"
 }

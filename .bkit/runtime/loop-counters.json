@@ -1,28 +1,20 @@
 {
   "fileEditCounts": {
-    "/home/yescom/_projects/l1j-web/CLAUDE.md": {
+    "/home/yescom/.claude/plans/humble-imagining-kernighan.md": {
       "count": 1,
-      "ts": 1786029179604
+      "ts": 1786100442638
     },
-    "/home/yescom/_projects/l1j-web/apps/l1j_live/lib/l1j_live/live/inventory_component.ex": {
+    "/home/yescom/_projects/l1j-web/apps/l1j_live/lib/l1j_live/session.ex": {
       "count": 1,
-      "ts": 1786030726246
+      "ts": 1786100913627
     },
-    "/home/yescom/_projects/l1j-web/apps/l1j_live/lib/l1j_live/live/hud_component.ex": {
+    "/home/yescom/_projects/l1j-web/apps/l1j_live/test/l1j_live/live/game_live_test.exs": {
+      "count": 3,
+      "ts": 1786101275821
+    },
+    "/home/yescom/_projects/l1j-web/apps/l1j_live/test/l1j_live/session_test.exs": {
       "count": 1,
-      "ts": 1786030735493
-    },
-    "/home/yescom/_projects/l1j-web/apps/l1j_live/lib/l1j_live/live/status_window_component.ex": {
-      "count": 1,
-      "ts": 1786030747287
-    },
-    "/home/yescom/_projects/l1j-web/apps/l1j_live/lib/l1j_live/live/hotkey_bar_component.ex": {
-      "count": 1,
-      "ts": 1786030756190
-    },
-    "/home/yescom/_projects/l1j-web/apps/l1j_live/lib/l1j_live/live/chat_bar_component.ex": {
-      "count": 2,
-      "ts": 1786031819181
+      "ts": 1786101368210
     }
   }
 }
