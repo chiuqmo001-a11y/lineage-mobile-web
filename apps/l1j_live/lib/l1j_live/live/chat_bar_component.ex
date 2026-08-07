@@ -21,8 +21,8 @@ defmodule L1jLive.ChatBarComponent do
 
   @impl true
   def update(assigns, socket) do
-    # Allow the parent to force an initial mode via attr, e.g. for
-    # deep-linking straight into whisper view (?mode=whisper).
+    require Logger
+
     initial_mode =
       case Map.get(assigns, :initial_mode, nil) do
         nil -> Map.get(assigns, :mode, :all)
@@ -30,12 +30,19 @@ defmodule L1jLive.ChatBarComponent do
         _ -> :all
       end
 
+    incoming = assigns[:messages] || []
+    current = Map.get(socket.assigns, :messages, [])
+
+    Logger.info(
+      "ChatBar.update: incoming=#{inspect(length(incoming))} current=#{inspect(length(current))}"
+    )
+
     {:ok,
      socket
      |> assign(
        id: assigns.id,
        character_id: assigns.character_id || "pc_unknown",
-       messages: assigns[:messages] || [],
+       messages: incoming,
        mode: initial_mode,
        whisper_target: assigns[:whisper_target] || "",
        my_name: assigns[:my_name] || "익명의 모험자"

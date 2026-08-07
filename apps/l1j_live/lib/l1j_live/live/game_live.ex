@@ -60,7 +60,8 @@ defmodule L1jLive.GameLive do
         xp: 0,
         log: [],
         chat_messages: [],
-        inv_open: true
+        inv_open: true,
+        debug_world: debug_world_snapshot(id)
       )
 
     # Push initial camera so the canvas hook centres on the
@@ -238,6 +239,37 @@ defmodule L1jLive.GameLive do
     end
   end
 
+  # Dev-only: dump the live world state for diagnostic pages.
+  # Returns a list of {id, x, y, zone} tuples plus the self PC position.
+  defp debug_world_snapshot(self_id) do
+    self_pos =
+      case L1jCore.Character.get(self_id) do
+        nil -> %{x: nil, y: nil}
+        c -> %{x: c.x, y: c.y}
+      end
+
+    npcs =
+      Registry.select(L1jCore.NPCRegistry, [{{:"$1", :"$2", :"$3"}, [], [{{:"$1", :"$2"}}]}])
+      |> Enum.map(fn {id, pid} ->
+        try do
+          GenServer.call(pid, :snapshot, 200)
+          |> then(fn s -> {id, s.x, s.y, Map.get(s, :zone, nil)} end)
+        catch
+          :exit, _ -> {id, :dead, :dead, :dead}
+        end
+      end)
+      |> Enum.sort_by(fn {id, _, _, _} -> id end)
+
+    zones =
+      try do
+        L1jCore.World.ZoneRegistry.all() |> Enum.map(& &1.id)
+      catch
+        _, _ -> []
+      end
+
+    %{self_pos: self_pos, npcs: npcs, zones: zones}
+  end
+
   # Push the player's current world position to the client so
   # the canvas hook can re-centre its camera.
   defp push_camera(socket, id) do
@@ -263,10 +295,25 @@ defmodule L1jLive.GameLive do
     {:noreply, socket}
   end
 
+  @impl true
+  def handle_event("key_move", %{"key" => key}, socket) do
+    {dx, dy} = arrow_delta(key)
+
+    if dx != 0 or dy != 0 do
+      id = socket.assigns.character_id
+      L1jCore.Character.move(id, dx, dy)
+      {:noreply, push_camera(socket, id)}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  @impl true
   def handle_event("toggle_inventory", _, socket) do
     {:noreply, assign(socket, inv_open: not socket.assigns.inv_open)}
   end
 
+  @impl true
   def handle_event("attack", %{"target_id" => tid}, socket) do
     L1jCore.Character.set_target(socket.assigns.character_id, tid)
     # Kick off the first strike; subsequent attacks come from
@@ -278,6 +325,7 @@ defmodule L1jLive.GameLive do
     {:noreply, socket}
   end
 
+  @impl true
   def handle_event("equip_item", %{"item_id" => item_id, "slot" => slot}, socket) do
     with {:ok, item} <- Items.get(item_id),
          true <- slot in Inventory.slot_names(),
@@ -291,6 +339,7 @@ defmodule L1jLive.GameLive do
     end
   end
 
+  @impl true
   def handle_event("unequip_slot", %{"slot" => slot}, socket) do
     if slot in Inventory.slot_names() do
       {:ok, _} =
@@ -302,6 +351,16 @@ defmodule L1jLive.GameLive do
       {:noreply, socket}
     end
   end
+
+  # Global keyboard handler — `phx-window-keydown="key_move"` on
+  # the game-root div dispatches here for every key press.
+  # Returns (dx, dy) for a keyboard arrow key, or {0, 0} for
+  # non-movement keys (so the handler can early-exit).
+  defp arrow_delta("ArrowUp"), do: {0, -1}
+  defp arrow_delta("ArrowDown"), do: {0, 1}
+  defp arrow_delta("ArrowLeft"), do: {-1, 0}
+  defp arrow_delta("ArrowRight"), do: {1, 0}
+  defp arrow_delta(_), do: {0, 0}
 
   @impl true
   def handle_info({:moved, id, x, y}, socket) do
@@ -363,9 +422,13 @@ defmodule L1jLive.GameLive do
 
   def handle_info({:world_tick, _}, socket) do
     # Re-push the entity snapshot on each world tick so any NPCs
-    # that wandered into view appear in the canvas.
+    # that wandered into view appear in the canvas. Also refresh
+    # the debug-world panel so the on-page self/NPC coordinates
+    # move in real time.
     entities = refresh_entities(socket)
-    {:noreply, push_event(socket, "entities", %{entities: entities})}
+    socket = push_event(socket, "entities", %{entities: entities})
+    socket = assign(socket, debug_world: debug_world_snapshot(socket.assigns.self_id))
+    {:noreply, socket}
   end
 
   def handle_info({:npc_died, npc_id, _x, _y, drops, xp_reward}, socket) do
@@ -392,6 +455,12 @@ defmodule L1jLive.GameLive do
   end
 
   def handle_info({:chat, from, msg, time}, socket) do
+    require Logger
+
+    Logger.info(
+      "GameLive chat recv: from=#{from} msg=#{inspect(msg)} count_before=#{length(socket.assigns.chat_messages)}"
+    )
+
     entry = %{type: :chat, from: from, msg: msg, time: time}
     {:noreply, push_chat(socket, entry)}
   end
@@ -455,6 +524,12 @@ defmodule L1jLive.GameLive do
     level = assigns.level || 1
     xp_to_next = L1jCore.LevelCurve.xp_to_next(level)
 
+    # Pull the character's TRUE world position (the @char struct
+    # previously hard-coded x/y to (512, 384) which was stale and
+    # caused HUD/Minimap to render at the wrong place even though
+    # the canvas hook received the real coordinates via push_event).
+    true_char = L1jCore.Character.get(assigns.character_id)
+
     char =
       Map.merge(
         %{
@@ -467,8 +542,8 @@ defmodule L1jLive.GameLive do
           exp: xp,
           max_exp: xp_to_next,
           xp: xp,
-          x: 512.0,
-          y: 384.0
+          x: if(true_char, do: true_char.x, else: 512.0),
+          y: if(true_char, do: true_char.y, else: 384.0)
         },
         build_char_map(assigns)
       )
@@ -481,7 +556,11 @@ defmodule L1jLive.GameLive do
       )
 
     ~H"""
-    <div id="game-root" class="relative min-h-screen text-slate-100 flex flex-col bg-game overflow-hidden">
+    <div
+      id="game-root"
+      class="relative min-h-screen text-slate-100 flex flex-col bg-game overflow-hidden"
+      phx-window-keydown="key_move"
+    >
       <!-- Top bar: HUD with name + level orb + HP/MP/EXP bars -->
       <header
         class="px-4 py-2"
@@ -638,6 +717,29 @@ defmodule L1jLive.GameLive do
 
         <.live_component module={L1jLive.HotkeyBarComponent} id="hotkeys" />
       </footer>
+
+      <%= if Mix.env() == :dev do %>
+        <div
+          id="debug-world"
+          style="position:fixed; bottom:4px; right:4px; z-index:99;
+                 background:rgba(0,0,0,0.85); color:#9CA3AF;
+                 font:10px/1.3 monospace; padding:4px 8px;
+                 border:1px solid #374151; border-radius:2px;
+                 pointer-events:none; max-width:480px;"
+        >
+          <div style="color:#FCD34D; font-weight:bold;">
+            self: <%= inspect(@debug_world.self_pos) %>
+          </div>
+          <div style="color:#A7F3D0;">
+            zones: <%= inspect(@debug_world.zones) %>
+          </div>
+          <%= for {id, x, y, zone} <- @debug_world.npcs do %>
+            <div>
+              <%= id %>: (<%= inspect(x) %>, <%= inspect(y) %>) zone=<%= inspect(zone) %>
+            </div>
+          <% end %>
+        </div>
+      <% end %>
     </div>
     """
   end

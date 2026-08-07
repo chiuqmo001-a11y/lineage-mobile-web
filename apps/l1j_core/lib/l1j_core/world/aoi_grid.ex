@@ -71,17 +71,17 @@ defmodule L1jCore.World.AOIGrid do
 
   # Internals -------------------------------------------------------------
 
-  defp put_entity(cells, cell_size, %{id: id, x: x, y: y} = entity) do
-    key = cell_of(cell_size, x, y)
-    list = Map.get(cells, key, [])
-
-    list =
-      case Enum.find_index(list, &(&1.id == id)) do
-        nil -> list ++ [entity]
-        idx -> List.replace_at(list, idx, entity)
-      end
-
-    Map.put(cells, key, list)
+  defp put_entity(cells, cell_size, %{id: id} = entity) do
+    # Drop any stale entry for this id (in any cell) first so that an
+    # entity moving from cell A to cell B doesn't leave a ghost in A.
+    # The previous version only looked inside the destination cell, so
+    # after a move the same id accumulated one entry per cell it had
+    # ever occupied — `nearby/2` fan-out grew O(moves) instead of O(1).
+    cells = delete_entity(cells, id)
+    # Insert into the new cell. Since we just deleted every existing
+    # entry, the id is guaranteed not to be present here.
+    key = cell_of(cell_size, entity.x, entity.y)
+    Map.put(cells, key, Map.get(cells, key, []) ++ [entity])
   end
 
   defp delete_entity(cells, id) do

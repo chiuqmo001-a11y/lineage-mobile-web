@@ -18,7 +18,15 @@ defmodule L1jCore.MixProject do
   def application do
     [
       extra_applications: [:logger],
-      mod: {L1jCore.Application, []}
+      mod: {L1jCore.Application, []},
+      # Start phases — run sequentially after the supervision tree is
+      # up. `:zones` MUST run before any spawn code that looks up zones
+      # (`ZoneRegistry.get/1`); without it `default_spawn_xy/0` falls
+      # back to a hard-coded (512, 384) and the NPC seeder places mobs
+      # at (2048, 2048) — leaving the player ~1500 px from any NPC.
+      # `:seed_npcs` then populates the demo roster once zones exist.
+      # The corresponding callbacks live in `L1jCore.Application.start_phase/2`.
+      start_phases: [{:zones, []}, {:seed_npcs, []}]
     ]
   end
 

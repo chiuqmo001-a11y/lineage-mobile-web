@@ -49,7 +49,8 @@ defmodule L1jCore.NPC do
           patrol_home_x: float() | nil,
           patrol_home_y: float() | nil,
           patrol_dx: float(),
-          patrol_dy: float()
+          patrol_dy: float(),
+          patrol_radius: float()
         }
 
   defstruct [
@@ -67,6 +68,7 @@ defmodule L1jCore.NPC do
     :patrol_home_y,
     :patrol_dx,
     :patrol_dy,
+    :patrol_radius,
     :attack_power,
     :defense,
     :xp_reward,
@@ -136,6 +138,9 @@ defmodule L1jCore.NPC do
       patrol_home_y: Keyword.get(opts, :patrol_home_y),
       patrol_dx: 1.0,
       patrol_dy: 0.0,
+      # Default 100.0 matches `L1jCore.NPC.AI.@patrol_radius` so the
+      # patrol step works without the seeder having to pass it.
+      patrol_radius: Keyword.get(opts, :patrol_radius, 100.0),
       attack_power: Keyword.get(opts, :attack_power, 10),
       defense: Keyword.get(opts, :defense, 5),
       xp_reward: Keyword.get(opts, :xp, 10),

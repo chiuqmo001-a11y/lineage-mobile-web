@@ -49,7 +49,11 @@ defmodule L1jCore.CharacterTest do
     Character.move("pc_t_2", 50, 0)
     Process.sleep(20)
 
-    nearby = AOIGrid.nearby(150, 100) |> Enum.map(& &1.id)
+    # Character.move converts dx to dx*24 px, so the expected post-move
+    # x is 100 + 50*24 = 1300. The previous test queried (150, 100) —
+    # the spawn cell — which the put_entity fix can no longer satisfy,
+    # because it now correctly clears the source cell on transition.
+    nearby = AOIGrid.nearby(1300, 100) |> Enum.map(& &1.id)
     assert "pc_t_2" in nearby
   end
 
