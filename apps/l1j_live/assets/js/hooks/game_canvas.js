@@ -15,8 +15,18 @@ export default {
     // Camera state — defaults match mount position (player in centre).
     this.camera = { x: 512, y: 384 }
 
+    // Hover state — id of the entity currently under the mouse cursor.
+    // `null` means no hover. Updated by the mousemove listener and
+    // re-rendered on every change.
+    this.hoveredId = null
+    this.mousePos = { x: -1, y: -1 }
+
     this.handleEvent("entities", ({entities}) => {
       this.entities = entities
+      // Drop a stale hover if the entity walked away.
+      if (this.hoveredId && !this.entities[this.hoveredId]) {
+        this.hoveredId = null
+      }
       this.render()
     })
 
@@ -27,6 +37,55 @@ export default {
 
     this.handleEvent("tick", () => this.render())
     this.render()
+
+    // ─── Mouse hover detection ────────────────────────────────────────
+    // We resolve the mouse position against entity world-coords
+    // ourselves rather than relying on DOM hit-testing, because
+    // entities are drawn on a single canvas (DOM sees only the
+    // <canvas> element). hit-radius is 18px (a little bigger than
+    // the visual radius so small targets remain selectable).
+    this.canvas.addEventListener("mousemove", (e) => {
+      const rect = this.canvas.getBoundingClientRect()
+      // Map the page-pixel coord into canvas-internal space.
+      const scaleX = this.canvas.width / rect.width
+      const scaleY = this.canvas.height / rect.height
+      const localX = (e.clientX - rect.left) * scaleX
+      const localY = (e.clientY - rect.top) * scaleY
+      this.mousePos = { x: localX, y: localY }
+      const hit = this.findEntityAt(localX, localY)
+      const newId = hit ? hit.id : null
+      if (newId !== this.hoveredId) {
+        this.hoveredId = newId
+        this.render()
+      }
+    })
+
+    this.canvas.addEventListener("mouseleave", () => {
+      if (this.hoveredId !== null) {
+        this.hoveredId = null
+        this.render()
+      }
+    })
+  },
+
+  // Find the entity (PC/NPC) under a canvas-local pixel coord.
+  // Returns the entity object or null. Walks the same entity list
+  // the renderer uses, with a generous hit-radius so the user
+  // doesn't have to pixel-hunt.
+  findEntityAt(localX, localY) {
+    let best = null
+    let bestDist = 18 * 18  // 18px hit radius
+    for (const e of Object.values(this.entities || {})) {
+      const [sx, sy] = this.toScreen(e.x, e.y)
+      const dx = sx - localX
+      const dy = sy - localY
+      const d2 = dx * dx + dy * dy
+      if (d2 < bestDist) {
+        bestDist = d2
+        best = e
+      }
+    }
+    return best
   },
 
   updated() {
@@ -64,6 +123,59 @@ export default {
     for (const e of list) {
       this.drawEntity(ctx, e)
     }
+
+    // Hover tooltip — last so it sits on top of every entity.
+    if (this.hoveredId && this.entities[this.hoveredId]) {
+      this.drawHoverTooltip(ctx, this.entities[this.hoveredId])
+    }
+  },
+
+  // Draw a small name + id plate at the cursor when the user hovers
+  // an entity. The plate follows the cursor with a 12px offset so it
+  // doesn't sit underneath the pointer. Stays inside the canvas via
+  // a simple clamp.
+  drawHoverTooltip(ctx, e) {
+    const label = e.name || e.id
+    const idText = e.id
+    const mx = this.mousePos.x + 14
+    const my = this.mousePos.y + 14
+
+    ctx.font = "bold 12px monospace"
+    const labelW = ctx.measureText(label).width
+    ctx.font = "10px monospace"
+    const idW = ctx.measureText(idText).width
+    const padX = 8
+    const padY = 5
+    const lineH = 14
+    const boxW = Math.max(labelW, idW) + padX * 2
+    const boxH = lineH * 2 + padY * 2 - 2
+
+    // Clamp to canvas bounds so the tooltip never falls off-screen.
+    const boxX = Math.max(4, Math.min(this.viewWidth - boxW - 4, mx))
+    const boxY = Math.max(4, Math.min(this.viewHeight - boxH - 4, my))
+
+    // Drop shadow
+    ctx.fillStyle = "rgba(0, 0, 0, 0.45)"
+    ctx.fillRect(boxX + 1, boxY + 2, boxW, boxH)
+    // Background
+    ctx.fillStyle = "rgba(20, 16, 12, 0.92)"
+    ctx.fillRect(boxX, boxY, boxW, boxH)
+    // Gold border
+    ctx.strokeStyle = "rgba(218, 165, 32, 0.9)"
+    ctx.lineWidth = 1
+    ctx.strokeRect(boxX + 0.5, boxY + 0.5, boxW - 1, boxH - 1)
+
+    // Name (yellow, larger)
+    ctx.fillStyle = "#DAA520"
+    ctx.font = "bold 12px monospace"
+    ctx.textAlign = "left"
+    ctx.textBaseline = "top"
+    ctx.fillText(label, boxX + padX, boxY + padY)
+
+    // id (lighter, smaller)
+    ctx.fillStyle = "#E5C76B"
+    ctx.font = "10px monospace"
+    ctx.fillText(idText, boxX + padX, boxY + padY + lineH)
   },
 
   drawTileBackground(ctx) {
@@ -199,6 +311,7 @@ export default {
 
     const isSelf = e.color === "#22c55e"
     const isNPC = e.color === "#f97316"
+    const isHovered = this.hoveredId === e.id
     const r = 14
 
     if (isSelf) {
@@ -208,6 +321,18 @@ export default {
       ctx.beginPath()
       ctx.arc(sx, sy, r + 7, 0, Math.PI * 2)
       ctx.stroke()
+    }
+
+    if (isHovered) {
+      // Dashed cyan ring on the hovered entity so it's clearly
+      // distinguishable from the always-on self ring.
+      ctx.strokeStyle = "rgba(34, 211, 238, 0.95)"
+      ctx.lineWidth = 2.5
+      ctx.setLineDash([4, 3])
+      ctx.beginPath()
+      ctx.arc(sx, sy, r + 5, 0, Math.PI * 2)
+      ctx.stroke()
+      ctx.setLineDash([])
     }
 
     // Drop shadow on the ground.
