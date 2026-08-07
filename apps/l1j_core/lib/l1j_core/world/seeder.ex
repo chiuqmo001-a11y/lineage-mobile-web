@@ -172,7 +172,11 @@ defmodule L1jCore.World.Seeder do
   # Test NPCs — fixed positions around the player's spawn (512, 384) so
   # they are always inside the AOI grid window (~160 px radius) and
   # visible to a player that just landed at the default spawn. These
-  # bypass `spawn_pos_for/1` (no random jitter) and use exact coords.
+  # Fixed positions around the default player spawn at (2048, 2048) in
+  # `:town_center`. Anchored to the player's spawn zone/area so they are
+  # visible on first mount (camera viewport is 1024×768). NPC IDs are
+  # prefixed with `test_` to coexist with the `@roster` NPC types in the
+  # same zone without colliding on NPCRegistry keys.
   @test_npcs [
     %{
       id: "test_goblin",
@@ -182,9 +186,9 @@ defmodule L1jCore.World.Seeder do
       defense: 5,
       xp: 28,
       color: "#84CC16",
-      zone: :west_road,
-      x: 560.0,
-      y: 384.0
+      zone: :town_center,
+      x: 2120.0,
+      y: 2048.0
     },
     %{
       id: "test_wolf",
@@ -194,9 +198,9 @@ defmodule L1jCore.World.Seeder do
       defense: 4,
       xp: 35,
       color: "#94A3B8",
-      zone: :west_road,
-      x: 512.0,
-      y: 432.0
+      zone: :town_center,
+      x: 2048.0,
+      y: 2120.0
     },
     %{
       id: "test_slime",
@@ -206,9 +210,9 @@ defmodule L1jCore.World.Seeder do
       defense: 2,
       xp: 8,
       color: "#7BD389",
-      zone: :west_road,
-      x: 464.0,
-      y: 384.0
+      zone: :town_center,
+      x: 1976.0,
+      y: 2048.0
     }
   ]
 
