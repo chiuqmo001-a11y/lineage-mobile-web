@@ -12,6 +12,7 @@ defmodule L1jLive.GameLive do
   alias Phoenix.PubSub
   alias L1jCore.Inventory
   alias L1jCore.Items
+  alias L1jLive.EntitiesSync
 
   @impl true
   def mount(_params, session, socket) do
@@ -425,27 +426,23 @@ defmodule L1jLive.GameLive do
 
   def handle_info({:pc_joined, snapshot}, socket) do
     # Ignore our own broadcast — we already added self in initial_entities.
-    if snapshot.id == socket.assigns.character_id do
-      {:noreply, socket}
-    else
-      entities =
-        Map.put(socket.assigns.entities, snapshot.id, %{
-          id: snapshot.id,
-          name: snapshot.name,
-          x: snapshot.x,
-          y: snapshot.y,
-          color: "#22c55e",
-          hp: snapshot.hp,
-          max_hp: snapshot.max_hp,
-          level: snapshot.level || 1
-        })
+    # The merge itself lives in L1jLive.EntitiesSync so the rules
+    # (self-id skip, colour/name preservation) are unit-testable.
+    case EntitiesSync.apply_pc_joined(
+           socket.assigns.entities,
+           socket.assigns.character_id,
+           snapshot
+         ) do
+      :ignore ->
+        {:noreply, socket}
 
-      {:noreply, push_event(socket, "entities", %{entities: entities})}
+      {:ok, entities} ->
+        {:noreply, push_event(socket, "entities", %{entities: entities})}
     end
   end
 
   def handle_info({:pc_left, id}, socket) do
-    entities = Map.delete(socket.assigns.entities, id)
+    entities = EntitiesSync.apply_pc_left(socket.assigns.entities, id)
     {:noreply, push_event(socket, "entities", %{entities: entities})}
   end
 
