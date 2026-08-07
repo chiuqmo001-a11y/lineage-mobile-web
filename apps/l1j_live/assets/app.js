@@ -51,7 +51,59 @@ function l1jAttachFallback() {
   const cx = W / 2
   const cy = H / 2
 
-  function draw(x, y) {
+  // Worldspace state mirrored from the server. The fallback only
+  // needs the camera (so the local dot stays centred) and the
+  // nearby entities (so other PCs + NPCs appear when the server
+  // pushes them).
+  canvas.__camera = { x: cx, y: cy }
+  canvas.__entities = {}
+
+  function worldToScreen(wx, wy) {
+    return [
+      wx - canvas.__camera.x + W / 2,
+      wy - canvas.__camera.y + H / 2
+    ]
+  }
+
+  function drawEntity(e) {
+    const [sx, sy] = worldToScreen(e.x, e.y)
+    if (sx < -20 || sx > W + 20 || sy < -20 || sy > H + 20) return
+
+    const isSelf = e.color === "#22c55e"
+    const r = isSelf ? 12 : 10
+
+    // Drop shadow
+    ctx.fillStyle = "rgba(0, 0, 0, 0.5)"
+    ctx.beginPath()
+    ctx.ellipse(sx, sy + r, r, r * 0.3, 0, 0, Math.PI * 2)
+    ctx.fill()
+
+    // Body
+    ctx.fillStyle = e.color || "#9333ea"
+    ctx.beginPath()
+    ctx.arc(sx, sy, r, 0, Math.PI * 2)
+    ctx.fill()
+
+    ctx.strokeStyle = isSelf ? "#14532d" : "#1F2937"
+    ctx.lineWidth = 1.5
+    ctx.stroke()
+
+    if (e.name && !isSelf) {
+      ctx.font = "11px serif"
+      const tw = ctx.measureText(e.name).width
+      const px = sx - tw / 2 - 5
+      const py = sy - r - 16
+      ctx.fillStyle = "rgba(0, 0, 0, 0.65)"
+      ctx.fillRect(px, py, tw + 10, 14)
+      ctx.fillStyle = "#FFF"
+      ctx.textAlign = "center"
+      ctx.textBaseline = "middle"
+      ctx.fillText(e.name, sx, py + 7)
+    }
+  }
+
+  function render() {
+    // Background grid
     ctx.fillStyle = "#0a0a14"
     ctx.fillRect(0, 0, W, H)
     ctx.strokeStyle = "rgba(255,255,255,0.05)"
@@ -62,45 +114,97 @@ function l1jAttachFallback() {
     for (let gy = 0; gy <= H; gy += 32) {
       ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke()
     }
+
+    // Self follows the camera
+    const [sx, sy] = worldToScreen(canvas.__camera.x, canvas.__camera.y)
     ctx.fillStyle = "#22c55e"
     ctx.beginPath()
-    ctx.arc(x, y, 12, 0, Math.PI * 2)
+    ctx.arc(sx, sy, 12, 0, Math.PI * 2)
     ctx.fill()
     ctx.fillStyle = "#fff"
     ctx.font = "12px sans-serif"
     ctx.textAlign = "center"
-    ctx.fillText("you", x, y - 18)
+    ctx.fillText("you", sx, sy - 18)
+    ctx.textAlign = "start"
+
+    // Other entities
+    for (const id in canvas.__entities) {
+      drawEntity(canvas.__entities[id])
+    }
   }
 
-  draw(cx, cy)
+  render()
   console.info("[l1j-web] Fallback canvas attached (LiveView hook did not auto-attach)")
 
+  // ─── LiveView ↔ fallback event bridge ───────────────────────────
+  // LiveView's `push_event/3` fires a `phx:<name>` CustomEvent on
+  // window. The hook-based renderer normally handles these via
+  // `handleEvent`, but in environments where the hook fails to
+  // attach (Browserbase, etc.) we still want server-sent updates
+  // for camera + entities to keep the canvas current.
+
+  // Camera + entity updates from the server.
+  window.addEventListener("phx:camera", (e) => {
+    if (e.detail) {
+      canvas.__camera = { x: e.detail.x, y: e.detail.y }
+      render()
+    }
+  })
+
+  window.addEventListener("phx:entities", (e) => {
+    if (e.detail && e.detail.entities) {
+      canvas.__entities = e.detail.entities
+      render()
+    }
+  })
+
+  // "clear_input" hook (used by ChatBar after submit).
+  window.addEventListener("phx:clear_input", () => {
+    document.querySelectorAll('input[name="msg"]').forEach((i) => {
+      i.value = ""
+    })
+  })
+
   // Keyboard input → POST to the fallback API
+  // We POST the character's id + delta so the server can call
+  // `L1jCore.Character.move/3` directly, which in turn broadcasts
+  // the new position on `world:pc_moves` for other clients. The
+  // alternative (POST absolute coords) was fire-and-forget and
+  // never updated the actual Character struct, so remote viewers
+  // could not see the player move.
+  const pcId = canvas.getAttribute("data-pc-id")
+
   window.addEventListener("keydown", (e) => {
     let dx = 0, dy = 0
     switch (e.key) {
-      case "ArrowUp": case "w": case "W": dy = -16; break
-      case "ArrowDown": case "s": case "S": dy = 16; break
-      case "ArrowLeft": case "a": case "A": dx = -16; break
-      case "ArrowRight": case "d": case "D": dx = 16; break
+      case "ArrowUp": case "w": case "W": dy = -1; break
+      case "ArrowDown": case "s": case "S": dy = 1; break
+      case "ArrowLeft": case "a": case "A": dx = -1; break
+      case "ArrowRight": case "d": case "D": dx = 1; break
       default: return
     }
     e.preventDefault()
-    // Track local position optimistically
+    if (dx === 0 && dy === 0) return
+
+    // Optimistic local move so the canvas feels responsive.
     if (canvas.__px === undefined) canvas.__px = cx
     if (canvas.__py === undefined) canvas.__py = cy
-    canvas.__px = Math.max(16, Math.min(W - 16, canvas.__px + dx))
-    canvas.__py = Math.max(16, Math.min(H - 16, canvas.__py + dy))
-    draw(canvas.__px, canvas.__py)
+    canvas.__px += dx * 16
+    canvas.__py += dy * 16
+    render()
 
-    // Fire-and-forget server sync (no UI block, no socket dependency)
+    // Fire-and-forget server sync. The id is what makes the
+    // difference: the server looks up the actual Character GenServer
+    // and broadcasts on world:pc_moves.
     fetch("/api/move", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         "X-CSRF-Token": csrfToken
       },
-      body: JSON.stringify({x: canvas.__px, y: canvas.__py}),
+      body: JSON.stringify(pcId
+        ? {id: pcId, dx: dx, dy: dy}
+        : {x: canvas.__px, y: canvas.__py}),
       credentials: "same-origin"
     }).catch(() => {})
   })
@@ -109,19 +213,15 @@ function l1jAttachFallback() {
 setTimeout(() => {
   const canvas = document.getElementById("world")
   if (!canvas) return
-  // If LiveView attached a hook (canvas has internal hooks data) we skip.
-  // Otherwise attach the fallback.
-  // LiveView v1.x stores hooks via ViewHook; we use a generic check: see if
-  // canvas's pixel data has anything drawn.
-  if (canvas.getContext) {
-    const px = canvas.getContext("2d").getImageData(512, 384, 1, 1).data
-    if (px[3] === 0) {
-      // Hook didn't run; attach fallback.
-      l1jAttachFallback()
-    } else {
-      // LiveView hooks already drew the canvas (no fallback needed).
-    }
-  }
+  // Always attach the fallback event bridge so the canvas can
+  // listen for `phx:camera` / `phx:entities` push_event calls.
+  // The original logic only attached when px[3] === 0 (i.e. nothing
+  // was drawn) but in our deployment the hook draws the local
+  // player and the soil but the world_ticker / entity broadcasts
+  // never reach it (Browserbase / no-residential-proxy path).
+  // Therefore we always attach the bridge and the bridge is
+  // idempotent thanks to `__l1j_attached`.
+  l1jAttachFallback()
 }, 800)
 
 window.liveSocket = liveSocket

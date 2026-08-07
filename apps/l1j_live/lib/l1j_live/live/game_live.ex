@@ -714,6 +714,7 @@ defmodule L1jLive.GameLive do
             <canvas
               id="world"
               phx-hook="GameCanvas"
+              data-pc-id={@self_id}
               width={@grid_w}
               height={@grid_h}
               class="block"
