@@ -414,7 +414,10 @@ defmodule L1jLive.GameLive do
     entities =
       Map.put(entities, id, %{me | x: x, y: y, name: id, color: "#9333ea"})
 
-    {:noreply, push_event(socket, "entities", %{entities: entities})}
+    {:noreply,
+     socket
+     |> assign(entities: entities)
+     |> push_event("entities", %{entities: entities})}
   end
 
   def handle_info({:npc_moved, id, x, y}, socket) do
@@ -424,7 +427,10 @@ defmodule L1jLive.GameLive do
     entities =
       Map.put(entities, id, %{me | x: x, y: y, name: id, color: "#f97316"})
 
-    {:noreply, push_event(socket, "entities", %{entities: entities})}
+    {:noreply,
+     socket
+     |> assign(entities: entities)
+     |> push_event("entities", %{entities: entities})}
   end
 
   def handle_info({:pc_moved, id, x, y}, socket) do
@@ -447,7 +453,14 @@ defmodule L1jLive.GameLive do
         color: color
       })
 
-    {:noreply, push_event(socket, "entities", %{entities: entities})}
+    # IMPORTANT: write the new map back to socket.assigns.entities so
+    # the next world_tick's refresh_entities sees the updated position.
+    # Without this assign, refresh_entities would only know about
+    # self + nearby NPCs and other PCs would appear to flicker.
+    {:noreply,
+     socket
+     |> assign(entities: entities)
+     |> push_event("entities", %{entities: entities})}
   end
 
   def handle_info({:pc_joined, snapshot}, socket) do
@@ -463,13 +476,22 @@ defmodule L1jLive.GameLive do
         {:noreply, socket}
 
       {:ok, entities} ->
-        {:noreply, push_event(socket, "entities", %{entities: entities})}
+        # Persist the new entities map to socket so the next
+        # world_tick's refresh_entities sees the other PC.
+        {:noreply,
+         socket
+         |> assign(entities: entities)
+         |> push_event("entities", %{entities: entities})}
     end
   end
 
   def handle_info({:pc_left, id}, socket) do
     entities = EntitiesSync.apply_pc_left(socket.assigns.entities, id)
-    {:noreply, push_event(socket, "entities", %{entities: entities})}
+
+    {:noreply,
+     socket
+     |> assign(entities: entities)
+     |> push_event("entities", %{entities: entities})}
   end
 
   def handle_info({:pc_damaged, id, hp}, socket) do
