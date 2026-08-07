@@ -42,7 +42,7 @@ defmodule L1jLive.EntitiesSyncTest do
                  name: "Guest-abc",
                  x: 100.0,
                  y: 200.0,
-                 color: "#22c55e",
+                 color: "#a855f7",
                  hp: 80,
                  max_hp: 100,
                  level: 3
@@ -78,7 +78,7 @@ defmodule L1jLive.EntitiesSyncTest do
       assert entities["pc_other"].y == 400.0
       assert entities["pc_other"].hp == 90
       assert entities["pc_other"].level == 5
-      assert entities["pc_other"].color == "#22c55e"
+      assert entities["pc_other"].color == "#a855f7"
     end
 
     test "guarantees id/color/hp/max_hp on a bare snapshot" do
@@ -94,7 +94,7 @@ defmodule L1jLive.EntitiesSyncTest do
 
       e = entities["pc_min"]
       assert e.id == "pc_min"
-      assert e.color == "#22c55e"
+      assert e.color == "#a855f7"
       assert Map.has_key?(e, :hp) and is_nil(e.hp)
       assert Map.has_key?(e, :max_hp) and is_nil(e.max_hp)
       refute Map.has_key?(e, :x)

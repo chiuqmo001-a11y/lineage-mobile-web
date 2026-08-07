@@ -183,9 +183,33 @@ defmodule L1jLive.GameLive do
   end
 
   defp refresh_entities(socket) do
+    # Always start fresh from the local view: me + nearby NPCs.
+    # The handle_info clauses (:pc_joined, :pc_moved, :pc_left) take
+    # care of OTHER PCs — they merge into socket.assigns.entities
+    # outside of this function. We just need to keep the local me
+    # + nearby NPCs snapshot current on every world tick.
     char = L1jCore.Character.get(socket.assigns.self_id)
-    initial_entities(char)
+    me = me_entity(char)
+    nearby = nearby_npc_entities(char)
+    Map.merge(socket.assigns.entities, Map.merge(me, nearby))
   end
+
+  defp me_entity(nil), do: %{}
+  defp me_entity(char) do
+    %{char.id => %{
+      id: char.id,
+      name: char.name || "you",
+      x: char.x,
+      y: char.y,
+      color: "#22c55e",
+      hp: char.hp,
+      max_hp: char.max_hp,
+      level: char.level || 1
+    }}
+  end
+
+  defp nearby_npc_entities(nil), do: %{}
+  defp nearby_npc_entities(char), do: nearby_npc_entities(char.x, char.y)
 
   defp distance_to(socket, npc_id) do
     case Map.get(socket.assigns.entities, npc_id) do
@@ -406,11 +430,13 @@ defmodule L1jLive.GameLive do
   def handle_info({:pc_moved, id, x, y}, socket) do
     entities = socket.assigns.entities
 
-    # Carry the existing entity's name across move updates so the
-    # canvas label (Guest-<hex>) stays stable. pc_joined populated
-    # it first; AOIGrid now also has `name` per entity.
+    # Carry the existing entity's name + colour across move updates so
+    # the canvas label stays stable. pc_joined populated it first.
+    # Self stays green; any other player keeps the colour set when
+    # they joined.
     existing = Map.get(entities, id, %{})
     name = Map.get(existing, :name, id)
+    color = Map.get(existing, :color, "#a855f7")
 
     entities =
       Map.put(entities, id, %{
@@ -418,7 +444,7 @@ defmodule L1jLive.GameLive do
         name: name,
         x: x,
         y: y,
-        color: "#22c55e"
+        color: color
       })
 
     {:noreply, push_event(socket, "entities", %{entities: entities})}

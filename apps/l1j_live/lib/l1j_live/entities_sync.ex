@@ -78,7 +78,11 @@ defmodule L1jLive.EntitiesSync do
   # is the right behaviour for a re-join that only carries a
   # subset of fields.
   defp defaults(snapshot) do
-    %{id: snapshot.id, color: "#22c55e", hp: nil, max_hp: nil}
+    # Other PCs render in a distinct purple tone (Tailwind's
+    # purple-500). Self is the only one drawn in the green
+    # selection colour (#22c55e) — that colour is set in
+    # `GameLive.refresh_entities`, never in this defaults map.
+    %{id: snapshot.id, color: "#a855f7", hp: nil, max_hp: nil}
   end
 
   # Whitelist of fields the snapshot is allowed to override. New
