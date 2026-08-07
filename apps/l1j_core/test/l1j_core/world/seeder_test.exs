@@ -1,7 +1,6 @@
 defmodule L1jCore.World.SeederTest do
   use ExUnit.Case, async: false
 
-  alias L1jCore.NPC
   alias L1jCore.World.AOIGrid
   alias L1jCore.World.Seeder
 
