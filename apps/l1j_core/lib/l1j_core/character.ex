@@ -56,6 +56,20 @@ defmodule L1jCore.Character do
 
   # API --------------------------------------------------------------------
 
+  # `start_link` ties the character's lifecycle to its caller
+  # (GameLive). That's good in the normal case (the LV process
+  # owns the character) but bad in the reconnect case: if the
+  # WebSocket drops and remounts with a new id, the old character
+  # process is killed by the link and a new one spawns at
+  # (2047, 2047). The user sees their character snap back to
+  # the spawn point. `start/1` makes the character independent
+  # of the LV process — it outlives the LV and persists state
+  # until the GenServer is explicitly stopped.
+  def start(opts) do
+    id = Keyword.fetch!(opts, :id)
+    GenServer.start(__MODULE__, opts, name: via(id))
+  end
+
   def start_link(opts) do
     id = Keyword.fetch!(opts, :id)
     GenServer.start_link(__MODULE__, opts, name: via(id))

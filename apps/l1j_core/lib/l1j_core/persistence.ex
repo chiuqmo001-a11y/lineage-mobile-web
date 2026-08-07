@@ -25,7 +25,21 @@ defmodule L1jCore.Persistence do
   def save(character) do
     init()
     :ets.insert(@table, {character.id, snapshot(character)})
+    # Stash a separate "last_player_pos" entry so a fresh mount
+    # can spawn at the player's last known world position even
+    # when the WebSocket id changes between sessions.
+    :ets.insert(@table, {"last_player_pos", %{x: character.x, y: character.y}})
     :ok
+  end
+
+  @doc "Load the most recent player world position."
+  def load_last_pos do
+    init()
+
+    case :ets.lookup(@table, "last_player_pos") do
+      [{"last_player_pos", %{x: x, y: y}}] -> {:ok, {x, y}}
+      _ -> :not_found
+    end
   end
 
   @doc "Load a character snapshot, or `:not_found`."

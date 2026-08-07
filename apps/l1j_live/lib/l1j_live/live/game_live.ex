@@ -105,14 +105,27 @@ defmodule L1jLive.GameLive do
   defp guest_name(id), do: "Guest-" <> String.replace_prefix(id, "pc_", "")
 
   defp default_spawn_xy do
-    case L1jCore.World.ZoneRegistry.get(:town_center) do
-      nil -> {512.0, 384.0}
-      zone -> L1jCore.World.Zone.centre(zone)
+    # Try to keep the player where they were last seen, even if
+    # the WebSocket id changes between sessions (reconnect, new
+    # tab, etc). Falls back to the town_center zone centre on
+    # the very first mount of the server's lifetime.
+    case L1jCore.Persistence.load_last_pos() do
+      {:ok, {x, y}} -> {x, y}
+      :not_found ->
+        case L1jCore.World.ZoneRegistry.get(:town_center) do
+          nil -> {512.0, 384.0}
+          zone -> L1jCore.World.Zone.centre(zone)
+        end
     end
   end
 
   defp ensure_character(id, {x, y}) do
-    case L1jCore.Character.start_link(id: id, x: x, y: y, name: guest_name(id)) do
+    # `start/1` (not `start_link`) — see L1jCore.Character.start/1
+    # for the rationale. Using the unlinked variant means the
+    # character GenServer survives GameLive disconnects, so the
+    # next remount finds the existing state at its current
+    # (x, y) instead of snapping back to the spawn point.
+    case L1jCore.Character.start(id: id, x: x, y: y, name: guest_name(id)) do
       {:ok, _pid} -> {:ok, :ok}
       {:error, {:already_started, _pid}} -> {:ok, :ok}
     end
@@ -520,9 +533,15 @@ defmodule L1jLive.GameLive do
     # Re-push the entity snapshot on each world tick so any NPCs
     # that wandered into view appear in the canvas. Also refresh
     # the debug-world panel so the on-page self/NPC coordinates
-    # move in real time.
+    # move in real time. AND push the camera every tick so the
+    # fallback canvas (which listens for phx:camera) doesn't
+    # have to wait for the next key_move to know where the
+    # player is — otherwise the local dot would snap back to
+    # the spawn position the moment a phx:entities event
+    # arrived with no preceding phx:camera.
     entities = refresh_entities(socket)
     socket = push_event(socket, "entities", %{entities: entities})
+    socket = push_camera(socket, socket.assigns.self_id)
     socket = assign(socket, debug_world: debug_world_snapshot(socket.assigns.self_id))
     {:noreply, socket}
   end
