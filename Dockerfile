@@ -14,7 +14,7 @@ ARG RUNNER_IMAGE="debian:bookworm-slim"
 # ─── Builder ────────────────────────────────────────────────────────────────
 FROM ${BUILDER_IMAGE} AS builder
 
-ARG APP_NAME=l1j
+ARG APP_NAME=l1j_live
 ARG MIX_ENV=prod
 
 ENV APP_NAME=${APP_NAME} \
@@ -60,7 +60,7 @@ RUN mix release ${APP_NAME}
 # ─── Runner ─────────────────────────────────────────────────────────────────
 FROM ${RUNNER_IMAGE} AS runner
 
-ARG APP_NAME=l1j
+ARG APP_NAME=l1j_live
 ARG MIX_ENV=prod
 
 ENV APP_NAME=${APP_NAME} \
