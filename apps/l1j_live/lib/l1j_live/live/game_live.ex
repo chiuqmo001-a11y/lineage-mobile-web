@@ -9,6 +9,7 @@ defmodule L1jLive.GameLive do
   """
 
   use L1jLive, :live_view
+  @dev_routes Application.compile_env(:l1j_live, :dev_routes, false)
   alias Phoenix.PubSub
   alias L1jCore.Inventory
   alias L1jCore.Items
@@ -834,7 +835,7 @@ defmodule L1jLive.GameLive do
         <.live_component module={L1jLive.HotkeyBarComponent} id="hotkeys" />
       </footer>
 
-      <%= if Mix.env() == :dev do %>
+      <%= if @dev_routes do %>
         <div
           id="debug-world"
           style="position:fixed; bottom:4px; right:4px; z-index:99;
