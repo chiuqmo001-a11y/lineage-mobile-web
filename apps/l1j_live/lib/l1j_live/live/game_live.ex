@@ -683,7 +683,19 @@ defmodule L1jLive.GameLive do
         #game-root>main{min-height:0;flex:1}
         #game-root main>div:first-child{position:absolute;inset:0}
         #game-root main>div:first-child>div{width:100%;height:100%;border:0!important}
-        #world{width:100%;height:100%;object-fit:contain}
+        #game-root{width:100vw!important;max-width:none!important}
+        #game-root>header{height:62px!important;max-height:62px!important;overflow:hidden}
+        #game-root>header>div{height:100%;min-width:0;gap:4px}
+        #game-root>header>div>div:first-child{flex:1;min-width:0;max-width:55%}
+        #game-root>header>div>div:last-child{max-width:40%;overflow:hidden}
+        #game-root>main{width:100%;min-width:0;overflow:hidden}
+        #game-root main>div:first-child{display:block!important;width:100%;height:100%}
+        #game-root main>div:first-child>div{position:absolute!important;inset:0;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;overflow:hidden}
+        #world{position:absolute!important;inset:0!important;display:block!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;object-fit:fill!important}
+        #game-root>footer{height:56px!important;max-height:56px!important;overflow:hidden}
+        #game-root>footer>div{min-height:0;overflow:hidden}
+        #mobile-pad{bottom:8px;left:8px;transform:scale(.8);transform-origin:bottom left}
+        @media(orientation:portrait){#game-root>header{height:85px!important;max-height:85px!important}}
         #inv-overlay{width:min(72vw,300px);height:100%;overflow:auto;z-index:40}
         #inv-overlay>*{max-width:100%}
         #game-root main>button{right:0!important;top:20%;width:36px!important;height:44px!important;z-index:45!important}
