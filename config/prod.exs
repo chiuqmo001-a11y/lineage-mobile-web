@@ -24,9 +24,7 @@ config :l1j_live, L1jLive.Endpoint,
 # Do not print debug messages in production
 config :logger, level: :info
 
-# JSON formatter for structured log aggregation (Loki, ELK, etc.)
-config :logger, :default_handler, formatter: Logger.Formatter.JSON
-
+# Use the standard console formatter; no external JSON formatter is installed.
 # Sentry-style or honeycomb-style metadata (default Elixir metadata)
 config :logger, :default_formatter,
   metadata: [:request_id, :remote_ip, :phoenix_action, :phoenix_controller]
