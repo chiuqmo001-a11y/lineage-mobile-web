@@ -3,7 +3,7 @@ defmodule L1j.Umbrella.MixProject do
 
   def project do
     [
-      app: :l1j,
+      app: :l1j_live,
       version: "0.1.0",
       description: "Lineage 1 inspired browser-based MMORPG on Elixir + Phoenix LiveView.",
       source_url: "https://github.com/mikichat/l1j-web",
@@ -15,7 +15,7 @@ defmodule L1j.Umbrella.MixProject do
       apps_path: "apps",
       start_permanent: Mix.env() == :prod,
       deps: deps(),
-      releases: [l1j: [applications: [l1j_live: :permanent, l1j_core: :permanent, l1j_persistence: :permanent]]],
+      releases: [l1j_live: [applications: [l1j_live: :permanent, l1j_core: :permanent, l1j_persistence: :permanent]]],
       aliases: aliases(),
       listeners: [Phoenix.CodeReloader]
     ]
