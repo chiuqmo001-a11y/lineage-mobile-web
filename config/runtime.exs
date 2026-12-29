@@ -23,12 +23,12 @@ if config_env() == :prod do
       You can generate one by calling: mix phx.gen.secret
       """
 
+  host = System.get_env("PHX_HOST") || System.get_env("RENDER_EXTERNAL_HOSTNAME") || "example.com"
+
   config :l1j_live, L1jLive.Endpoint,
-    http: [
-      # Enable IPv6 and bind on all interfaces.
-      # Set it to  {0, 0, 0, 0, 0, 0, 0, 1} for local network only access.
-      ip: {0, 0, 0, 0, 0, 0, 0, 0}
-    ],
+    url: [host: host, scheme: "https", port: 443],
+    http: [ip: {0, 0, 0, 0}, port: String.to_integer(System.get_env("PORT", "4000"))],
+    server: System.get_env("PHX_SERVER") in ["true", "1"] || not is_nil(System.get_env("RENDER_EXTERNAL_HOSTNAME")),
     secret_key_base: secret_key_base
 
   # ## Using releases

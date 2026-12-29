@@ -28,7 +28,8 @@ defmodule L1jCore.Application do
     children =
       case Application.get_env(:l1j_core, :cluster_topology, []) do
         [] -> base_children
-        topology -> [{Cluster.Supervisor, topology} | base_children]
+        topology ->
+          [{Cluster.Supervisor, [topology, [name: L1jCore.ClusterSupervisor]]} | base_children]
       end
 
     opts = [strategy: :one_for_one, name: L1jCore.Supervisor]
