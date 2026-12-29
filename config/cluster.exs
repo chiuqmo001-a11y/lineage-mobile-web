@@ -15,12 +15,10 @@ if config_env() == :prod do
     |> Enum.map(&String.to_atom/1)
 
   config :l1j_core, :cluster_topology,
-    topology: [
-      game: [
+    game: [
         strategy: Cluster.Strategy.Epmd,
         config: [hosts: nodes],
         connect_timeout: 5_000,
         ping_timeout: 1_000
-      ]
     ]
 end
