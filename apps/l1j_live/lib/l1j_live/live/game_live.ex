@@ -668,7 +668,8 @@ defmodule L1jLive.GameLive do
       assign(assigns,
         grid_w: grid_w,
         grid_h: grid_h,
-        char: char
+        char: char,
+        dev_routes: @dev_routes
       )
 
     ~H"""
