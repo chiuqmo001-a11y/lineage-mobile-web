@@ -14,11 +14,9 @@ ARG RUNNER_IMAGE="debian:bookworm-slim"
 # ─── Builder ────────────────────────────────────────────────────────────────
 FROM ${BUILDER_IMAGE} AS builder
 
-ARG APP_NAME=l1j_live
 ARG MIX_ENV=prod
 
-ENV APP_NAME=${APP_NAME} \
-    MIX_ENV=${MIX_ENV} \
+ENV MIX_ENV=${MIX_ENV} \
     LANG=C.UTF-8
 
 WORKDIR /app
@@ -55,16 +53,14 @@ WORKDIR /app
 RUN mix compile
 
 # build release
-RUN mix release ${APP_NAME}
+RUN mix release l1j_live
 
 # ─── Runner ─────────────────────────────────────────────────────────────────
 FROM ${RUNNER_IMAGE} AS runner
 
-ARG APP_NAME=l1j_live
 ARG MIX_ENV=prod
 
-ENV APP_NAME=${APP_NAME} \
-    LANG=C.UTF-8 \
+ENV LANG=C.UTF-8 \
     REPLACE_OS_VARS=true
 
 WORKDIR /app
@@ -81,7 +77,7 @@ RUN apt-get update -y && \
 
 RUN useradd -r -u 1000 -m appuser
 
-COPY --from=builder --chown=appuser:appuser /app/_build/${MIX_ENV}/rel/${APP_NAME} ./
+COPY --from=builder --chown=appuser:appuser /app/_build/${MIX_ENV}/rel/l1j_live ./
 
 USER appuser
 
@@ -89,4 +85,4 @@ ENV HOME=/app
 
 EXPOSE 4000
 
-CMD ["sh", "-c", "exec bin/${APP_NAME} start"]
+CMD ["bin/l1j_live", "start"]
