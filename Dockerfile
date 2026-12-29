@@ -61,6 +61,7 @@ RUN mix release ${APP_NAME}
 FROM ${RUNNER_IMAGE} AS runner
 
 ARG APP_NAME=l1j
+ARG MIX_ENV=prod
 
 ENV APP_NAME=${APP_NAME} \
     LANG=C.UTF-8 \
@@ -88,4 +89,4 @@ ENV HOME=/app
 
 EXPOSE 4000
 
-CMD ["bin/${APP_NAME}", "start"]
+CMD ["sh", "-c", "exec bin/${APP_NAME} start"]
