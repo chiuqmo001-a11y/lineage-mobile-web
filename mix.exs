@@ -15,6 +15,7 @@ defmodule L1j.Umbrella.MixProject do
       apps_path: "apps",
       start_permanent: Mix.env() == :prod,
       deps: deps(),
+      releases: [l1j: [applications: [l1j_live: :permanent, l1j_core: :permanent, l1j_persistence: :permanent]]],
       aliases: aliases(),
       listeners: [Phoenix.CodeReloader]
     ]
