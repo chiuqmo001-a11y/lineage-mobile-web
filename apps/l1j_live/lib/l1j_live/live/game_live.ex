@@ -354,6 +354,9 @@ defmodule L1jLive.GameLive do
   end
 
   @impl true
+  def handle_event("mobile_move", params, socket), do: handle_event("key_move", params, socket)
+
+  @impl true
   def handle_event("key_move", %{"key" => key}, socket) do
     {dx, dy} = arrow_delta(key)
 
@@ -673,6 +676,24 @@ defmodule L1jLive.GameLive do
       )
 
     ~H"""
+    <style>
+      @media(max-width:900px){
+        #game-root{height:100dvh;min-height:0;overflow:hidden}
+        #game-root>header{flex:0 0 auto;padding:4px 8px}
+        #game-root>main{min-height:0;flex:1}
+        #game-root main>div:first-child{position:absolute;inset:0}
+        #game-root main>div:first-child>div{width:100%;height:100%;border:0!important}
+        #world{width:100%;height:100%;object-fit:contain}
+        #inv-overlay{width:min(72vw,300px);height:100%;overflow:auto;z-index:40}
+        #inv-overlay>*{max-width:100%}
+        #game-root main>button{right:0!important;top:20%;width:36px!important;height:44px!important;z-index:45!important}
+        #game-root>footer{flex:0 0 auto;max-height:24dvh;padding:2px 6px;gap:4px;overflow:auto}
+        #game-root>footer>:first-child,#game-root>footer>:last-child{display:none}
+        #game-root>footer>div{width:100%}
+        #mobile-pad{display:grid!important;position:absolute;bottom:10px;left:10px;grid-template-columns:repeat(3,44px);grid-template-rows:repeat(3,44px);gap:2px;z-index:35}
+        #mobile-pad button{background:#21190fbb;color:#f5d77a;border:1px solid #8b7b3a;border-radius:8px;font-size:22px;touch-action:manipulation}
+      }
+    </style>
     <div
       id="game-root"
       class="relative min-h-screen text-slate-100 flex flex-col bg-game overflow-hidden"
@@ -757,6 +778,12 @@ defmodule L1jLive.GameLive do
           </div>
         </div>
 
+        <div id="mobile-pad" style="display:none">
+          <button style="grid-column:2;grid-row:1" phx-click="mobile_move" phx-value-key="ArrowUp">▲</button>
+          <button style="grid-column:1;grid-row:2" phx-click="mobile_move" phx-value-key="ArrowLeft">◀</button>
+          <button style="grid-column:3;grid-row:2" phx-click="mobile_move" phx-value-key="ArrowRight">▶</button>
+          <button style="grid-column:2;grid-row:3" phx-click="mobile_move" phx-value-key="ArrowDown">▼</button>
+        </div>
         <%!-- Right-edge INV toggle button (fixed to viewport so it stays anchored
             regardless of any main width quirks in headless capture). --%>
         <button
