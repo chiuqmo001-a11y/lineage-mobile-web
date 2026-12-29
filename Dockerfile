@@ -5,11 +5,11 @@
 # Stage 2 (runtime): minimal image that copies the release + assets.
 
 ARG ELIXIR_VERSION=1.18.3
-ARG OTP_VERSION=27.3
-ARG DEBIAN_VERSION=trixie-20250811
+ARG OTP_VERSION=27.3.4.3
+ARG DEBIAN_VERSION=bookworm-20250929
 
 ARG BUILDER_IMAGE="hexpm/elixir:${ELIXIR_VERSION}-erlang-${OTP_VERSION}-debian-${DEBIAN_VERSION}"
-ARG RUNNER_IMAGE="debian:${DEBIAN_VERSION}-slim"
+ARG RUNNER_IMAGE="debian:bookworm-slim"
 
 # ─── Builder ────────────────────────────────────────────────────────────────
 FROM ${BUILDER_IMAGE} AS builder
