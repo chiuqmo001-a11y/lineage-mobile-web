@@ -46,11 +46,15 @@ RUN mix deps.compile
 
 # assets
 WORKDIR /app/apps/l1j_live/assets
-RUN npm install --no-audit --no-fund
+RUN npm install --include=dev --no-audit --no-fund
+RUN npm run build && test -s ../priv/static/assets/app.js && test -s ../priv/static/assets/app.css
 
 WORKDIR /app
 
 RUN mix compile
+
+# Digest the generated assets from the Phoenix web application before release.
+RUN cd apps/l1j_live && mix phx.digest && test -s priv/static/cache_manifest.json
 
 # build release
 RUN mix release l1j_live
