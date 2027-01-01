@@ -42,8 +42,9 @@ async function loadSpriteTable() {
   if (!response.ok) throw new Error("無法載入 sprite_table.txt");
   const bytes = new Uint8Array(await response.arrayBuffer());
   const ptr = alloc(bytes);
-  const ok = wasm._l1_sprite_table_open(ptr, bytes.length);
-  wasm._free(ptr);
+  let ok = 0;
+  try { ok = wasm._l1_sprite_table_open(ptr, bytes.length); }
+  finally { wasm._free(ptr); }
   if (!ok) throw new Error("原生 sprite_table 解析失敗");
   spriteTableLoaded = true;
   return true;
@@ -66,12 +67,14 @@ function captureSprParts(frame, subLayer, playerX, playerY, blendMode = 0) {
     const ox = wasm._l1_spr_frame_tile_info(frame, part, 4) | 0;
     const oy = wasm._l1_spr_frame_tile_info(frame, part, 5) | 0;
     const layer = wasm._l1_spr_frame_tile_info(frame, part, 2);
+    const cellOx = wasm._l1_spr_frame_tile_info(frame, part, 8) | 0;
+    const cellOy = wasm._l1_spr_frame_tile_info(frame, part, 9) | 0;
     if (layer === 0xFFFFFFFF || !wasm._l1_spr_decode_frame_tile(frame, part)) return [];
     const w = wasm._l1_image_width(), h = wasm._l1_image_height(), ptr = wasm._l1_image_pixels();
     if (!w || !h || !ptr) return [];
     const pixels = new Uint8ClampedArray(w * h * 4);
     pixels.set(wasm.HEAPU8.subarray(ptr, ptr + w * h * 4));
-    const sx = (playerX + playerY) * 24 + ox, sy = (playerY - playerX) * 12 + 768 + oy;
+    const sx = (playerX + playerY) * 24 + cellOx, sy = (playerY - playerX) * 12 + 768 + cellOy;
     const row = Math.max(0, Math.min(1023, Math.floor(sy / 12) + 512));
     const col = Math.max(0, Math.min(1023, Math.floor(sx / 24) + 512));
     parts.push({kind:"playerpart",x:playerX,y:playerY,layer,
@@ -179,7 +182,7 @@ async function drawS32GroundMap() {
   // A diagnostic player-foot marker is inserted at original body layer 18/sub-layer 4.
   if(playerParts===0) all.push({kind:"player",x:playerX,y:playerY,half:0,layer:18,depth:cellDepth(playerX,playerY,0,18,4)});
   all.sort((a,b)=>{
-    const ag=a.layer<=15?0:1,bg=b.layer<=15?0:1;
+    const ag=a.kind==="playerpart"||a.layer>15?1:0,bg=b.kind==="playerpart"||b.layer>15?1:0;
     return ag-bg||a.depth-b.depth;
   });
   const lookup=wasm._malloc(128),pakIndex=new Map(),decoded=new Map(),missing=new Set();
@@ -291,7 +294,7 @@ async function run() {
       activeSpriteSub = Number(match[2]);
       try {
         const table = await loadSpriteTable();
-        const clothes = clothingGfxFor(Number(match[1]), table);
+        const clothes = clothingGfxFor(Number(match[1]));
         messages.push("SPR 服裝屬性 105：角色 GFX " + match[1] + " → " + (clothes.length ? clothes.join("、") : "此角色沒有服裝層資料"));
       } catch (error) {
         messages.push("服裝資料表：" + error.message);
