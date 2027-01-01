@@ -36,56 +36,70 @@ function drawDecodedImage() {
 }
 
 function drawS32GroundMap() {
-  const mapCanvas = document.createElement("canvas");
-  mapCanvas.width = 3072; mapCanvas.height = 1536;
-  const mapCtx = mapCanvas.getContext("2d");
-  mapCtx.imageSmoothingEnabled = false;
-  const groups = new Map();
-  const count = wasm._l1_s32_ground_count();
-  for (let i = 0; i < count; i++) {
-    const value = wasm._l1_s32_ground_tile(i);
-    if (value === 0xFFFFFFFF) continue;
-    const set = value >>> 8, tile = value & 255;
-    if (!groups.has(set)) groups.set(set, []);
-    groups.get(set).push({ i, tile });
+  const mapCanvas=document.createElement("canvas");
+  mapCanvas.width=3072; mapCanvas.height=1536;
+  const mapCtx=mapCanvas.getContext("2d");
+  mapCtx.imageSmoothingEnabled=false;
+  const groups=new Map();
+  const add=(value,x,y,half,layer,base)=>{
+    if(value===0xFFFFFFFF)return;
+    const set=value>>>8,tile=value&255;
+    if(!groups.has(set))groups.set(set,[]);
+    groups.get(set).push({tile,x,y,half,layer,base,set});
+  };
+  const groundCount=wasm._l1_s32_ground_count();
+  for(let i=0;i<groundCount;i++){
+    const cell=Math.floor(i/2),half=i&1;
+    add(wasm._l1_s32_ground_tile(i),cell%64,Math.floor(cell/64),half,0,0);
   }
-  const lookup = wasm._malloc(128);
-  let drawn = 0, missing = [];\n  const tileCanvas = document.createElement("canvas");\n  const tileCtx = tileCanvas.getContext("2d");
-  for (const [set, entries] of groups) {
-    const name = set + ".til";
-    const bytes = new TextEncoder().encode(name + "\0");
-    wasm.HEAPU8.set(bytes, lookup);
-    const pakIndex = wasm._l1_pak_find_name(lookup);
-    if (pakIndex < 0) { missing.push(name); continue; }
-    const ptr = wasm._l1_pak_entry_data(pakIndex);
-    const size = wasm._l1_pak_entry_size(pakIndex);
-    if (!wasm._l1_til_open(ptr, size)) { missing.push(name + "（解碼失敗）"); continue; }
-    for (const item of entries) {
-      const cell = Math.floor(item.i / 2);
-      const half = item.i & 1;
-      const x = cell % 64, y = Math.floor(cell / 64);
-      if (!wasm._l1_til_decode(item.tile, half)) continue;
-      const w = wasm._l1_image_width(), h = wasm._l1_image_height();
-      const p = wasm._l1_image_pixels();
-      if (!w || !h || !p) continue;
-      const pixels = new Uint8ClampedArray(w * h * 4);
-      pixels.set(wasm.HEAPU8.subarray(p, p + w * h * 4));
-      const tileCanvas = document.createElement("canvas");
-      tileCanvas.width = w; tileCanvas.height = h;
-      tileCanvas.getContext("2d").putImageData(new ImageData(pixels, w, h), 0, 0);
-      const sx = (x + y) * 24 + (half ? 24 : 0) + wasm._l1_image_offset_x();
-      const sy = (y - x) * 12 + 768 + wasm._l1_image_offset_y();
-      mapCtx.drawImage(tileCanvas, sx, sy);
-      drawn++;
+  const objectCount=wasm._l1_s32_object_tile_count();
+  let groundObjects=0,raisedObjects=0;
+  for(let i=0;i<objectCount;i++){
+    const xh=wasm._l1_s32_object_tile(i,0),y=wasm._l1_s32_object_tile(i,1);
+    const layer=wasm._l1_s32_object_tile(i,2),base=wasm._l1_s32_object_tile(i,3);
+    add(wasm._l1_s32_object_tile(i,4),Math.floor(xh/2),y,xh&1,layer,base);
+    if(layer<=15)groundObjects++;else raisedObjects++;
+  }
+  const all=[];
+  for(const items of groups.values())all.push(...items);
+  all.sort((a,b)=>{
+    const ag=a.layer<=15?0:1,bg=b.layer<=15?0:1;
+    if(ag!==bg)return ag-bg;
+    const ad=(a.y-a.x)*12+a.base*12,bd=(b.y-b.x)*12+b.base*12;
+    return ad-bd||a.layer-b.layer;
+  });
+  const lookup=wasm._malloc(128),cache=new Map(),missing=new Set();
+  let drawn=0;
+  const tileCanvas=document.createElement("canvas"),tileCtx=tileCanvas.getContext("2d");
+  for(const item of all){
+    let index=cache.get(item.set);
+    if(index===undefined){
+      const bytes=new TextEncoder().encode(item.set+".til\\0");
+      wasm.HEAPU8.set(bytes,lookup);
+      index=wasm._l1_pak_find_name(lookup);
+      cache.set(item.set,index);
+      if(index<0){missing.add(item.set+".til");continue;}
     }
+    const ptr=wasm._l1_pak_entry_data(index),size=wasm._l1_pak_entry_size(index);
+    if(!wasm._l1_til_open(ptr,size)||!wasm._l1_til_decode(item.tile,item.half))continue;
+    const w=wasm._l1_image_width(),h=wasm._l1_image_height(),p=wasm._l1_image_pixels();
+    if(!w||!h||!p)continue;
+    const pixels=new Uint8ClampedArray(w*h*4);
+    pixels.set(wasm.HEAPU8.subarray(p,p+w*h*4));
+    tileCanvas.width=w;tileCanvas.height=h;
+    tileCtx.putImageData(new ImageData(pixels,w,h),0,0);
+    const sx=(item.x+item.y)*24+(item.half?24:0)+wasm._l1_image_offset_x();
+    const sy=(item.y-item.x)*12+768+wasm._l1_image_offset_y();
+    mapCtx.drawImage(tileCanvas,sx,sy);
+    drawn++;
   }
   wasm._free(lookup);
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(mapCanvas, 0, 0, 3072, 1536, 0, 64, 768, 384);
-  return "原始 S32 地面預覽：成功繪製 " + drawn + " 片半格；缺少圖塊集：" + (missing.join("、") || "無");
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.imageSmoothingEnabled=false;
+  ctx.drawImage(mapCanvas,0,0,3072,1536,0,64,768,384);
+  return "S32 地圖預覽：地面 "+groundCount+" 片；物件 "+objectCount+" 片（貼地 "+groundObjects+"、立體 "+raisedObjects+"）；成功繪製 "+drawn+" 片；缺少圖塊集："+([...missing].join("、")||"無");
 }
-\nasync function run() {
+\n\nasync function run() {
   if (!wasm) wasm = await createLineageResources();
   const messages = [];
   const idx = await readFile("#idx");
