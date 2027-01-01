@@ -54,7 +54,7 @@ function clothingGfxFor(bodyGfx, bytes) {
   let end = start;
   while (end < bytes.length && bytes[end] !== 0) end++;
   const record = new TextDecoder("latin1").decode(bytes.subarray(start, end));
-  const tokens = record.match(/-?\\d+/g)?.map(Number) || [];
+  const tokens = record.match(/-?\d+/g)?.map(Number) || [];
   for (let i = 1; i < tokens.length; i++) {
     if (tokens[i] !== 105 || i + 1 >= tokens.length) continue;
     const n = Math.max(0, Math.min(3, tokens[i + 1]));
