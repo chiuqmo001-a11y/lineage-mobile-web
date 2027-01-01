@@ -12,7 +12,7 @@
 <h1>天堂原始資源解碼測試</h1>
 <p>這是獨立測試頁，不會改動正式遊戲。選擇已解包的 SPR、TIL 或 S32 原始檔，測試瀏覽器端解碼。目前先支援經典 28-byte IDX／PAK 格式；不同版本或其他封裝格式仍需辨識。</p>
 <div class="panel">
-<label>IDX 索引檔（Sprite／Tile／Text 的 .idx）</label><input id="idx" type="file">
+<label>多個資源包（可一次選取 Sprite.idx／Sprite.pak、Sprite00.idx／Sprite00.pak 等配對檔案）</label><input id="archives" type="file" accept=".idx,.pak" multiple><p>選取時請把每組同名 IDX 與 PAK 一起加入；可同時選擇多個 Sprite 資源包。舊式單組載入欄位仍保留。</p>\n<label>IDX 索引檔（Sprite／Tile／Text 的 .idx）</label><input id="idx" type="file">
 <label>PAK 資料檔（對應的 .pak）</label><input id="pak" type="file">
 <label>IDX 是否使用 Lineage DES 加密</label><select id="encrypted"><option value="0">否（Sprite／Tile 常見）</option><option value="1">是（Text.idx）</option></select>
 <label>從 PAK 內取出第幾筆資源（從 0 開始）</label><input id="entryIndex" type="number" min="0" value="0">
