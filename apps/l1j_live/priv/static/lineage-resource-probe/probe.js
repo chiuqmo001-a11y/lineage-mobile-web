@@ -43,18 +43,31 @@ async function loadSpriteTable() {
   spriteTableBytes = new Uint8Array(await response.arrayBuffer());
   return spriteTableBytes;
 }
-function clothingGfxFor(bodyGfx, bytes) {
-  if (!Number.isInteger(bodyGfx) || bodyGfx < 0) return [];
+function spriteRecordTokens(gfx, bytes) {
+  if (!Number.isInteger(gfx) || gfx < 0) return [];
   let start = 1;
-  for (let gfx = 0; gfx < bodyGfx; gfx++) {
-    while (start < bytes.length && bytes[start] !== 0) start++;
-    start++;
-  }
+  for (let i = 0; i < gfx; i++) { while (start < bytes.length && bytes[start] !== 0) start++; start++; }
   if (start >= bytes.length) return [];
-  let end = start;
-  while (end < bytes.length && bytes[end] !== 0) end++;
+  let end = start; while (end < bytes.length && bytes[end] !== 0) end++;
   const record = new TextDecoder("latin1").decode(bytes.subarray(start, end));
-  const tokens = record.match(/-?\d+/g)?.map(Number) || [];
+  return record.match(/-?\d+/g)?.map(Number) || [];
+}
+function spriteBlendModeFor(gfx, bytes) {
+  const tokens = spriteRecordTokens(gfx, bytes);
+  for (let i = 1; i + 1 < tokens.length; i++) {
+    if (tokens[i] !== 104) continue;
+    const flags = tokens[i + 1] >>> 0;
+    if (flags & 0x02) return 1;
+    if (flags & 0x08) return 2;
+    if (flags & 0x101) return 3;
+    if (flags & 0x80) return 4;
+    if (flags & 0x10) return 5;
+    return 0;
+  }
+  return 0;
+}
+function clothingGfxFor(bodyGfx, bytes) {
+  const tokens = spriteRecordTokens(bodyGfx, bytes);
   for (let i = 1; i < tokens.length; i++) {
     if (tokens[i] !== 105 || i + 1 >= tokens.length) continue;
     const n = Math.max(0, Math.min(3, tokens[i + 1]));
@@ -65,7 +78,7 @@ function clothingGfxFor(bodyGfx, bytes) {
 
 let activeSpriteGfx = null;
 let activeSpriteSub = null;
-function captureSprParts(frame, subLayer, playerX, playerY) {
+function captureSprParts(frame, subLayer, playerX, playerY, blendMode = 0) {
   const parts = [];
   if (!wasm._l1_spr_decode_frame(frame)) return parts;
   const count = wasm._l1_spr_frame_tile_count(frame);
@@ -83,7 +96,7 @@ function captureSprParts(frame, subLayer, playerX, playerY) {
     const col = Math.max(0, Math.min(1023, Math.floor(sx / 24) + 512));
     parts.push({kind:"playerpart",x:playerX,y:playerY,layer,
       depth:(((row*1024+col)*256+Math.min(layer,255))*16)+subLayer,
-      subLayer,w,h,ox,oy,pixels});
+      subLayer,w,h,ox,oy,pixels,blendMode});
   }
   return parts;
 }
@@ -137,12 +150,14 @@ async function drawS32GroundMap() {
   };
   let playerParts=0;
   if (wasm._l1_spr_frame_tile_count && wasm._l1_spr_frame_tile_info && wasm._l1_spr_decode_frame_tile) {
-    const bodyParts = captureSprParts(0, 4, playerX, playerY);
+    const spriteTable = activeSpriteGfx !== null ? await loadSpriteTable() : null;
+    const bodyBlend = spriteTable ? spriteBlendModeFor(activeSpriteGfx, spriteTable) : 0;
+    const bodyParts = captureSprParts(0, 4, playerX, playerY, bodyBlend);
     all.push(...bodyParts);
     playerParts += bodyParts.length;
     if (bodyParts.length && activeSpriteGfx !== null && activeSpriteSub !== null && pakCount > 0) {
       try {
-        const clothingIds = clothingGfxFor(activeSpriteGfx, await loadSpriteTable());
+        const clothingIds = clothingGfxFor(activeSpriteGfx, spriteTable);
         if (clothingIds.length) {
           const pendingLayers = [];
           let complete = true;
@@ -156,7 +171,8 @@ async function drawS32GroundMap() {
             const dataPtr = wasm._l1_pak_entry_data(entry), dataSize = wasm._l1_pak_entry_size(entry);
             const frameCount = wasm._l1_spr_frame_count(dataPtr, dataSize);
             if (frameCount <= 0 || !wasm._l1_spr_open(dataPtr, dataSize)) { complete = false; break; }
-            const layerParts = captureSprParts(0, 5 + pendingLayers.length, playerX, playerY);
+            const blendMode = spriteBlendModeFor(clothingGfx, spriteTable);
+            const layerParts = captureSprParts(0, 5 + pendingLayers.length, playerX, playerY, blendMode);
             if (!layerParts.length) { complete = false; break; }
             pendingLayers.push(layerParts);
           }
@@ -214,8 +230,12 @@ async function drawS32GroundMap() {
       const partCanvas=document.createElement("canvas");
       partCanvas.width=item.w;partCanvas.height=item.h;
       partCanvas.getContext("2d").putImageData(new ImageData(item.pixels,item.w,item.h),0,0);
-      mapCtx.drawImage(partCanvas,(item.x+item.y)*24+item.ox,(item.y-item.x)*12+768+item.oy);
-      drawn++;
+      if (item.blendMode !== 1) {
+        mapCtx.globalCompositeOperation=({0:"source-over",2:"screen",3:"source-over",4:"multiply",5:"lighter"})[item.blendMode]||"source-over";
+        mapCtx.globalAlpha=item.blendMode===3?0.5:1;
+        mapCtx.drawImage(partCanvas,(item.x+item.y)*24+item.ox,(item.y-item.x)*12+768+item.oy);
+        mapCtx.globalAlpha=1; mapCtx.globalCompositeOperation="source-over"; drawn++;
+      }
       continue;
     }
     if(item.kind==="player"){
