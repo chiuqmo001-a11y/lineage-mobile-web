@@ -65,31 +65,47 @@ function drawS32GroundMap() {
   all.sort((a,b)=>{
     const ag=a.layer<=15?0:1,bg=b.layer<=15?0:1;
     if(ag!==bg)return ag-bg;
-    const ad=(a.y-a.x)*12+a.base*12,bd=(b.y-b.x)*12+b.base*12;
-    return ad-bd||a.layer-b.layer;
+    if(ag===0){
+      const ak=(a.layer+1)*2097152+(a.y-a.x);
+      const bk=(b.layer+1)*2097152+(b.y-b.x);
+      return ak-bk;
+    }
+    const ar=a.y-a.x,br=b.y-b.x;
+    const ac=a.x+a.y+(a.half?1:0),bc=b.x+b.y+(b.half?1:0);
+    return ar-br||ac-bc||a.layer-b.layer;
   });
-  const lookup=wasm._malloc(128),cache=new Map(),missing=new Set();
-  let drawn=0;
+  const lookup=wasm._malloc(128),pakIndex=new Map(),decoded=new Map(),missing=new Set();
+  let drawn=0,openedSet=-1;
   const tileCanvas=document.createElement("canvas"),tileCtx=tileCanvas.getContext("2d");
   for(const item of all){
-    let index=cache.get(item.set);
+    let index=pakIndex.get(item.set);
     if(index===undefined){
-      const bytes=new TextEncoder().encode(item.set+".til\0");
+      const bytes=new TextEncoder().encode(item.set+".til\\0");
       wasm.HEAPU8.set(bytes,lookup);
       index=wasm._l1_pak_find_name(lookup);
-      cache.set(item.set,index);
+      pakIndex.set(item.set,index);
       if(index<0){missing.add(item.set+".til");continue;}
     }
-    const ptr=wasm._l1_pak_entry_data(index),size=wasm._l1_pak_entry_size(index);
-    if(!wasm._l1_til_open(ptr,size)||!wasm._l1_til_decode(item.tile,item.half))continue;
-    const w=wasm._l1_image_width(),h=wasm._l1_image_height(),p=wasm._l1_image_pixels();
-    if(!w||!h||!p)continue;
-    const pixels=new Uint8ClampedArray(w*h*4);
-    pixels.set(wasm.HEAPU8.subarray(p,p+w*h*4));
-    tileCanvas.width=w;tileCanvas.height=h;
-    tileCtx.putImageData(new ImageData(pixels,w,h),0,0);
-    const sx=(item.x+item.y)*24+(item.half?24:0)+wasm._l1_image_offset_x();
-    const sy=(item.y-item.x)*12+768+wasm._l1_image_offset_y();
+    const key=item.set+":"+item.tile+":"+item.half;
+    let tile=decoded.get(key);
+    if(!tile){
+      if(openedSet!==item.set){
+        const ptr=wasm._l1_pak_entry_data(index),size=wasm._l1_pak_entry_size(index);
+        if(!wasm._l1_til_open(ptr,size)){missing.add(item.set+".til（無法解析）");continue;}
+        openedSet=item.set;
+      }
+      if(!wasm._l1_til_decode(item.tile,item.half))continue;
+      const w=wasm._l1_image_width(),h=wasm._l1_image_height(),p=wasm._l1_image_pixels();
+      if(!w||!h||!p)continue;
+      const pixels=new Uint8ClampedArray(w*h*4);
+      pixels.set(wasm.HEAPU8.subarray(p,p+w*h*4));
+      tile={w,h,pixels,ox:wasm._l1_image_offset_x(),oy:wasm._l1_image_offset_y()};
+      decoded.set(key,tile);
+    }
+    tileCanvas.width=tile.w;tileCanvas.height=tile.h;
+    tileCtx.putImageData(new ImageData(tile.pixels,tile.w,tile.h),0,0);
+    const sx=(item.x+item.y)*24+(item.half?24:0)+tile.ox;
+    const sy=(item.y-item.x)*12+768+tile.oy;
     mapCtx.drawImage(tileCanvas,sx,sy);
     drawn++;
   }
