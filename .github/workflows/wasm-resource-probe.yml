@@ -56,6 +56,9 @@ jobs:
           cp dist/lineage-resource-probe/lineage-resources.wasm apps/l1j_live/priv/static/lineage-resource-probe/
           cp /tmp/lineage-cliente/datos/sprite_table.txt apps/l1j_live/priv/static/lineage-resource-probe/sprite_table.txt
 
+      - name: Validate browser probe JavaScript syntax
+        run: node --check apps/l1j_live/priv/static/lineage-resource-probe/probe.js
+
       - name: Upload decoder and browser test page
         uses: actions/upload-artifact@v4
         with:
