@@ -16,8 +16,8 @@ lin::TablaSprites g_sprite_table;
 lin::JuegoTiles g_tiles;
 lin::SegmentoMapa g_map;
 lin::ImagenRGBA g_image;
-std::vector<uint8_t> g_pak_bytes;
-struct PakEntry { uint32_t offset, size; std::string name; };
+std::vector<std::vector<uint8_t>> g_pak_archives;
+struct PakEntry { uint32_t offset, size, archive; std::string name; };
 std::vector<PakEntry> g_pak_entries;
 }
 
@@ -235,10 +235,9 @@ uint32_t l1_s32_portal(uint32_t index, uint32_t field) {
 
 // In-memory classic IDX/PAK reader. IDX entries: offset u32, name[20], size u32.
 // The optional DES flag decrypts the index table; PAK payload bytes remain unchanged.
-int l1_pak_open(const uint8_t* idx, uint32_t idx_size,
-                const uint8_t* pak, uint32_t pak_size, int encrypted_index) {
-    g_pak_entries.clear();
-    g_pak_bytes.clear();
+int l1_pak_load(const uint8_t* idx, uint32_t idx_size,
+                const uint8_t* pak, uint32_t pak_size, int encrypted_index, int reset) {
+    if (reset) { g_pak_entries.clear(); g_pak_archives.clear(); }
     if (!idx || !pak || idx_size < 4 || pak_size == 0) return 0;
     std::vector<uint8_t> table(idx, idx + idx_size);
     auto u32le = [](const uint8_t* p) -> uint32_t {
@@ -248,8 +247,9 @@ int l1_pak_open(const uint8_t* idx, uint32_t idx_size,
     const uint32_t count = u32le(table.data());
     if (count > 1000000u || uint64_t(count) * 28u + 4u > table.size()) return 0;
     if (encrypted_index) lin::Des(lin::CLAVE_DES_LINEAGE).descifrar(table.data() + 4, size_t(count) * 28);
-    g_pak_bytes.assign(pak, pak + pak_size);
-    g_pak_entries.reserve(count);
+    const uint32_t archive = static_cast<uint32_t>(g_pak_archives.size());
+    g_pak_archives.emplace_back(pak, pak + pak_size);
+    g_pak_entries.reserve(g_pak_entries.size() + count);
     for (uint32_t i = 0; i < count; ++i) {
         const uint8_t* e = table.data() + 4 + size_t(i) * 28;
         const uint32_t offset = u32le(e);
@@ -257,9 +257,17 @@ int l1_pak_open(const uint8_t* idx, uint32_t idx_size,
         if (uint64_t(offset) + size > pak_size) continue;
         size_t n = 0;
         while (n < 20 && e[4 + n]) ++n;
-        g_pak_entries.push_back({offset, size, std::string(reinterpret_cast<const char*>(e + 4), n)});
+        g_pak_entries.push_back({offset, size, archive, std::string(reinterpret_cast<const char*>(e + 4), n)});
     }
     return static_cast<int>(g_pak_entries.size());
+}
+int l1_pak_open(const uint8_t* idx, uint32_t idx_size,
+                const uint8_t* pak, uint32_t pak_size, int encrypted_index) {
+    return l1_pak_load(idx, idx_size, pak, pak_size, encrypted_index, 1);
+}
+int l1_pak_append(const uint8_t* idx, uint32_t idx_size,
+                  const uint8_t* pak, uint32_t pak_size, int encrypted_index) {
+    return l1_pak_load(idx, idx_size, pak, pak_size, encrypted_index, 0);
 }
 uint32_t l1_pak_count() { return static_cast<uint32_t>(g_pak_entries.size()); }
 int32_t l1_pak_find_name(const char* name) {
@@ -284,7 +292,8 @@ uint32_t l1_pak_entry_name(uint32_t i, char* out, uint32_t capacity) {
     std::memcpy(out, n.data(), len); out[len] = 0; return len;
 }
 const uint8_t* l1_pak_entry_data(uint32_t i) {
-    return i < g_pak_entries.size() ? g_pak_bytes.data() + g_pak_entries[i].offset : nullptr;
+    return i < g_pak_entries.size() && g_pak_entries[i].archive < g_pak_archives.size()
+        ? g_pak_archives[g_pak_entries[i].archive].data() + g_pak_entries[i].offset : nullptr;
 }
 
 // Shared decoded image buffer. Pixels are 0xAABBGGRR in WASM memory.
