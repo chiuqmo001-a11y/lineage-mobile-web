@@ -92,7 +92,8 @@ int l1_spr_decode_frame_tile(uint32_t frame, uint32_t part) {
     g_image.oy = static_cast<int16_t>(py + static_cast<int>(oy));
     return 1;
 }
-\n// TIL: decode either half of a ground diamond or a transparent tile.
+
+// TIL: decode either half of a ground diamond or a transparent tile.
 int l1_til_open(const uint8_t* data, uint32_t size) {
     if (!data || size == 0) return 0;
     return g_tiles.abrir(lin::Bytes{data, size}) ? 1 : 0;
