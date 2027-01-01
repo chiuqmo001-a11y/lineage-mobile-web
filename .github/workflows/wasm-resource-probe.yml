@@ -11,7 +11,7 @@ on:
       - ".github/workflows/wasm-resource-probe.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -59,6 +59,18 @@ jobs:
 
       - name: Validate browser probe JavaScript syntax
         run: node --input-type=module --check < apps/l1j_live/priv/static/lineage-resource-probe/probe.js
+
+      - name: Install compiled decoder into game static assets
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apps/l1j_live/priv/static/lineage-resource-probe/lineage-resources.js apps/l1j_live/priv/static/lineage-resource-probe/lineage-resources.wasm
+          if ! git diff --cached --quiet; then
+            git commit -m "Install compiled Lineage resource decoder"
+            git push origin HEAD:wasm-resource-probe
+          else
+            echo "Compiled decoder is already installed."
+          fi
 
       - name: Upload decoder and browser test page
         uses: actions/upload-artifact@v4
