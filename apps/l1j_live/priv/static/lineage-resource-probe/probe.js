@@ -78,7 +78,7 @@ function actionFrames(gfx, action) {
 function openSpriteSubFromPak(gfx, sub) {
   if (!pakPointer || pakCount <= 0) return 0;
   const namePtr = wasm._malloc(64);
-  const name = new TextEncoder().encode(String(gfx) + "-" + String(sub) + ".spr\\0");
+  const name = new TextEncoder().encode(String(gfx) + "-" + String(sub) + ".spr\0");
   wasm.HEAPU8.set(name, namePtr);
   const index = wasm._l1_pak_find_name(namePtr);
   wasm._free(namePtr);
@@ -118,7 +118,7 @@ function playActionPreview() {
       : "找不到或無法解碼子圖 " + targetSub + " 的影格 " + f.frame + "（請確認已載入對應 PAK／IDX）";
     const ms = f.duration * 1000 / f.speed;
     status.textContent = "動作預覽：" + document.querySelector("#actionSelect").selectedOptions[0].text +
-      "；sub " + targetSub + "；frame " + f.frame + "；" + f.duration + " ticks / " + ms.toFixed(1) + " ms\\n" + msg;
+      "；sub " + targetSub + "；frame " + f.frame + "；" + f.duration + " ticks / " + ms.toFixed(1) + " ms\n" + msg;
     index = (index + 1) % frames.length;
     animationTimer = setTimeout(tick, Math.max(1, ms));
   };
