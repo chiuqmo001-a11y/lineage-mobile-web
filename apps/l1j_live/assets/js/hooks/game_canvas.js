@@ -81,6 +81,8 @@ export default {
       })
       this.resourceEngine = engine
       this.localResourceIndex = await this.restoreLocalResourceIndex(engine)
+      // Resource restoration is asynchronous; repaint once the native map bitmap is ready.
+      this.render()
       this.el.dispatchEvent(new CustomEvent("l1j:resource-engine-ready", {
         bubbles: true,
         detail: {
@@ -299,8 +301,8 @@ export default {
     // scrolls underneath.
     this.drawTileBackground(ctx)
 
-    // Grid overlay — 32px tile, offset by camera.
-    this.drawGrid(ctx)
+    // Keep the procedural debug grid off the original Lineage map.
+    if (!this.localMapCanvas) this.drawGrid(ctx)
 
     // Sort entities so PC (green) renders on top of NPCs.
     const list = Object.values(this.entities).sort((a, b) => {
