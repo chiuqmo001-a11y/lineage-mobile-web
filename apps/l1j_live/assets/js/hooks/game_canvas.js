@@ -99,7 +99,8 @@ export default {
         request.onupgradeneeded = () => {
           const d = request.result;
           if (!d.objectStoreNames.contains("archives")) d.createObjectStore("archives", { keyPath: "name" });
-          if (!d.objectStoreNames.contains("settings")) d.createObjectStore("settings", { keyPath: "key" });\n          if (!d.objectStoreNames.contains("maps")) d.createObjectStore("maps", { keyPath: "name" });
+          if (!d.objectStoreNames.contains("settings")) d.createObjectStore("settings", { keyPath: "key" });
+          if (!d.objectStoreNames.contains("maps")) d.createObjectStore("maps", { keyPath: "name" });
         };
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
