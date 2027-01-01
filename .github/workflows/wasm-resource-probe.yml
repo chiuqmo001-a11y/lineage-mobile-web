@@ -67,6 +67,8 @@ jobs:
           git add apps/l1j_live/priv/static/lineage-resource-probe/lineage-resources.js apps/l1j_live/priv/static/lineage-resource-probe/lineage-resources.wasm
           if ! git diff --cached --quiet; then
             git commit -m "Install compiled Lineage resource decoder"
+            git fetch origin wasm-resource-probe
+            git rebase FETCH_HEAD
             git push origin HEAD:wasm-resource-probe
           else
             echo "Compiled decoder is already installed."
