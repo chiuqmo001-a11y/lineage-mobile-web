@@ -4,6 +4,8 @@ const status = document.querySelector("#status");
 const canvas = document.querySelector("#preview");
 const ctx = canvas.getContext("2d");
 let wasm;
+let pakPointer = 0;
+let pakCount = 0;
 const say = (s) => { status.textContent = s; };
 
 async function readFile(input) {
@@ -39,20 +41,20 @@ async function run() {
   const pak = await readFile("#pak");
   if (idx && pak) {
     const ip = alloc(idx), pp = alloc(pak);
-    const count = wasm._l1_pak_open(ip, idx.length, pp, pak.length, Number(document.querySelector("#encrypted").value));
-    messages.push(`IDX／PAK：${count > 0 ? "開啟成功" : "開啟失敗"}，有效索引 ${count}`);
-    if (count > 0) {
+    pakCount = wasm._l1_pak_open(ip, idx.length, pp, pak.length, Number(document.querySelector("#encrypted").value));
+    pakPointer = pp;
+    messages.push("IDX／PAK：" + (pakCount > 0 ? "開啟成功" : "開啟失敗") + "，有效索引 " + pakCount);
+    if (pakCount > 0) {
       const namePtr = wasm._malloc(64);
       const names = [];
-      for (let i = 0; i < Math.min(count, 20); i++) {
+      for (let i = 0; i < Math.min(pakCount, 20); i++) {
         wasm._l1_pak_entry_name(i, namePtr, 64);
-        const name = wasm.UTF8ToString(namePtr);
-        names.push(`${name}（${wasm._l1_pak_entry_size(i)} bytes）`);
+        names.push(i + ": " + wasm.UTF8ToString(namePtr) + "（" + wasm._l1_pak_entry_size(i) + " bytes）");
       }
       wasm._free(namePtr);
-      messages.push("前 20 筆資源：\\n" + names.join("\\n"));
+      messages.push("前 20 筆資源：\n" + names.join("\n"));
     }
-    wasm._free(ip); wasm._free(pp);
+    wasm._free(ip);
   } else if (idx || pak) messages.push("IDX 與 PAK 必須成對選取。");
   const spr = await readFile("#spr");
   if (spr) {
@@ -84,6 +86,33 @@ async function run() {
   }
   say(messages.length ? messages.join("\n") : "請至少選擇一個資源檔。");
 }
+document.querySelector("#decodeEntry").addEventListener("click", () => {
+  try {
+    if (!wasm || !pakPointer || pakCount <= 0) throw new Error("請先選取 IDX／PAK 並執行載入。");
+    const i = Number(document.querySelector("#entryIndex").value);
+    if (!Number.isInteger(i) || i < 0 || i >= pakCount) throw new Error("資源索引超出範圍。");
+    const ptr = wasm._l1_pak_entry_data(i), size = wasm._l1_pak_entry_size(i);
+    const kind = document.querySelector("#entryType").value;
+    let ok = false, msg = "";
+    if (kind === "spr") {
+      const n = wasm._l1_spr_frame_count(ptr, size);
+      ok = wasm._l1_spr_open(ptr, size) && n > 0 && wasm._l1_spr_decode_frame(0);
+      msg = "PAK 第 " + i + " 筆 SPR：" + (ok ? "成功" : "失敗") + "；影格數 " + n;
+    } else if (kind === "til") {
+      ok = wasm._l1_til_open(ptr, size);
+      const n = wasm._l1_til_count();
+      ok = ok && n > 0 && wasm._l1_til_decode(0, 0);
+      msg = "PAK 第 " + i + " 筆 TIL：" + (ok ? "成功" : "失敗") + "；圖塊數 " + n;
+    } else {
+      const bx = Number(document.querySelector("#bx").value) || 0;
+      const by = Number(document.querySelector("#by").value) || 0;
+      ok = wasm._l1_s32_open(ptr, size, bx, by);
+      msg = "PAK 第 " + i + " 筆 S32：" + (ok ? "成功" : "失敗") + "；地面 " + wasm._l1_s32_ground_count() + "、物件 " + wasm._l1_s32_object_count();
+    }
+    if (kind !== "s32" && ok) msg += "\n" + drawDecodedImage();
+    say(msg);
+  } catch (e) { say("解碼錯誤：" + (e?.message || e)); }
+});
 document.querySelector("#decode").addEventListener("click", () => {
   say("正在解碼…");
   run().catch(e => say("解碼錯誤：" + (e?.message || e)));
