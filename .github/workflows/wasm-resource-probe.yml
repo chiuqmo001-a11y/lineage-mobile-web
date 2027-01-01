@@ -48,9 +48,14 @@ jobs:
             -s EXPORTED_RUNTIME_METHODS='["HEAPU8","HEAPU32"]' \
             -o dist/lineage-resource-probe/lineage-resources.js
 
-      - name: Upload decoder artifact
+      - name: Assemble standalone browser test package
+        run: |
+          cp dist/lineage-resource-probe/lineage-resources.js apps/l1j_live/priv/static/lineage-resource-probe/
+          cp dist/lineage-resource-probe/lineage-resources.wasm apps/l1j_live/priv/static/lineage-resource-probe/
+
+      - name: Upload decoder and browser test page
         uses: actions/upload-artifact@v4
         with:
           name: lineage-resource-probe
-          path: dist/lineage-resource-probe/
+          path: apps/l1j_live/priv/static/lineage-resource-probe/
           if-no-files-found: error
