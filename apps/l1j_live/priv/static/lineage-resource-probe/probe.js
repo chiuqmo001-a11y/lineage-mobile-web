@@ -88,7 +88,7 @@ function captureSprParts(frame, subLayer, playerX, playerY) {
   return parts;
 }
 
-function drawS32GroundMap() {
+async function drawS32GroundMap() {
   const mapCanvas=document.createElement("canvas");
   mapCanvas.width=3072; mapCanvas.height=1536;
   const mapCtx=mapCanvas.getContext("2d");
@@ -334,7 +334,7 @@ async function run() {
       });
       wasm._free(lookup);
       messages.push(`此 S32 參照的 TIL 圖塊集（${needed.length} 組）：\n${matches.join("\n") || "無"}`);
-      if (pakCount > 0) messages.push(drawS32GroundMap());
+      if (pakCount > 0) messages.push(await drawS32GroundMap());
     }
     wasm._free(p);
   }
