@@ -59,7 +59,7 @@ jobs:
 
       - name: Validate browser probe JavaScript syntax
         run: node --input-type=module --check < apps/l1j_live/priv/static/lineage-resource-probe/probe.js
-
+\n      - name: Validate in-game Canvas hook JavaScript syntax\n        run: node --input-type=module --check < apps/l1j_live/assets/js/hooks/game_canvas.js\n
       - name: Install compiled decoder into game static assets
         run: |
           git config user.name "github-actions[bot]"
