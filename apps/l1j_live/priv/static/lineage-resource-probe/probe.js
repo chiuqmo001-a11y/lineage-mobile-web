@@ -75,17 +75,23 @@ function drawS32GroundMap() {
   }
   const all=[];
   for(const items of groups.values())all.push(...items);
+  // Match the upstream clave_celda ordering: screen row, screen column, layer, sub-layer.
+  const cellDepth=(x,y,half,layer,sub)=>{
+    const sx=(x+y)*24+(half?24:0),sy=(y-x)*12;
+    const row=Math.max(0,Math.min(1023,Math.floor(sy/12)+512));
+    const col=Math.max(0,Math.min(1023,Math.floor(sx/24)+512));
+    return (((row*1024+col)*256+Math.min(layer,255))*16)+(sub&15);
+  };
+  for(const item of all){
+    item.depth=item.layer<=15
+      ? ((item.layer+1)*2097152+Math.max(0,(item.y-item.x)+(1<<20)))
+      : cellDepth(item.x,item.y,item.half,item.layer,12);
+  }
+  // A diagnostic player-foot marker is inserted at original body layer 18/sub-layer 4.
+  all.push({kind:"player",x:playerX,y:playerY,half:0,layer:18,depth:cellDepth(playerX,playerY,0,18,4)});
   all.sort((a,b)=>{
     const ag=a.layer<=15?0:1,bg=b.layer<=15?0:1;
-    if(ag!==bg)return ag-bg;
-    if(ag===0){
-      const ak=(a.layer+1)*2097152+(a.y-a.x);
-      const bk=(b.layer+1)*2097152+(b.y-b.x);
-      return ak-bk;
-    }
-    const ar=a.y-a.x,br=b.y-b.x;
-    const ac=a.x+a.y+(a.half?1:0),bc=b.x+b.y+(b.half?1:0);
-    return ar-br||ac-bc||a.layer-b.layer;
+    return ag-bg||a.depth-b.depth;
   });
   const lookup=wasm._malloc(128),pakIndex=new Map(),decoded=new Map(),missing=new Set();
   let drawn=0;
@@ -116,6 +122,20 @@ function drawS32GroundMap() {
   }
   // Draw in the original screen-depth order, using the predecoded cache.
   for(const item of all){
+    if(item.kind==="player"){
+      const px=(item.x+item.y)*24-7,py=(item.y-item.x)*12+768;
+      mapCtx.fillStyle="#35d6ff";
+      mapCtx.strokeStyle="#102b3a";
+      mapCtx.lineWidth=2;
+      mapCtx.beginPath();
+      mapCtx.ellipse(px,py-13,7,7,0,0,Math.PI*2);
+      mapCtx.fill();mapCtx.stroke();
+      mapCtx.fillRect(px-5,py-7,10,13);
+      mapCtx.strokeRect(px-5,py-7,10,13);
+      mapCtx.fillRect(px-7,py+5,5,7);mapCtx.fillRect(px+2,py+5,5,7);
+      drawn++;
+      continue;
+    }
     const tile=decoded.get(item.set+":"+item.tile+":"+item.half);
     if(!tile||tile.mode===1)continue;
     tileCanvas.width=tile.w;tileCanvas.height=tile.h;
@@ -134,7 +154,7 @@ function drawS32GroundMap() {
   ctx.clearRect(0,0,canvas.width,canvas.height);
   ctx.imageSmoothingEnabled=false;
   ctx.drawImage(mapCanvas,0,0,3072,1536,0,64,768,384);
-  return "S32 地圖預覽：地面 "+groundCount+" 片；物件 "+objectCount+" 片（貼地 "+groundObjects+"、立體 "+raisedObjects+"）；屋頂群組 "+roofFade.size+" 組（角色測試座標 "+playerX+","+playerY+"）；成功繪製 "+drawn+" 片；缺少圖塊集："+([...missing].join("、")||"無");
+  return "S32 地圖預覽：地面 "+groundCount+" 片；物件 "+objectCount+" 片（貼地 "+groundObjects+"、立體 "+raisedObjects+"）；屋頂群組 "+roofFade.size+" 組（角色深度標記 "+playerX+","+playerY+"，原版身體層 18）；成功繪製 "+drawn+" 片；缺少圖塊集："+([...missing].join("、")||"無");
 }
 
 
