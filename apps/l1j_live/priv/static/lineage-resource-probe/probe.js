@@ -34,7 +34,58 @@ function drawDecodedImage() {
   ctx.drawImage(tmp, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
   return `影像：${w} × ${h}，錨點偏移 ${wasm._l1_image_offset_x()}, ${wasm._l1_image_offset_y()}`;
 }
-async function run() {
+
+function drawS32GroundMap() {
+  const mapCanvas = document.createElement("canvas");
+  mapCanvas.width = 3072; mapCanvas.height = 1536;
+  const mapCtx = mapCanvas.getContext("2d");
+  mapCtx.imageSmoothingEnabled = false;
+  const groups = new Map();
+  const count = wasm._l1_s32_ground_count();
+  for (let i = 0; i < count; i++) {
+    const value = wasm._l1_s32_ground_tile(i);
+    if (value === 0xFFFFFFFF) continue;
+    const set = value >>> 8, tile = value & 255;
+    if (!groups.has(set)) groups.set(set, []);
+    groups.get(set).push({ i, tile });
+  }
+  const lookup = wasm._malloc(128);
+  let drawn = 0, missing = [];
+  for (const [set, entries] of groups) {
+    const name = set + ".til";
+    const bytes = new TextEncoder().encode(name + "\\0");
+    wasm.HEAPU8.set(bytes, lookup);
+    const pakIndex = wasm._l1_pak_find_name(lookup);
+    if (pakIndex < 0) { missing.push(name); continue; }
+    const ptr = wasm._l1_pak_entry_data(pakIndex);
+    const size = wasm._l1_pak_entry_size(pakIndex);
+    if (!wasm._l1_til_open(ptr, size)) { missing.push(name + "（解碼失敗）"); continue; }
+    for (const item of entries) {
+      const cell = Math.floor(item.i / 2);
+      const half = item.i & 1;
+      const x = cell % 64, y = Math.floor(cell / 64);
+      if (!wasm._l1_til_decode(item.tile, half)) continue;
+      const w = wasm._l1_image_width(), h = wasm._l1_image_height();
+      const p = wasm._l1_image_pixels();
+      if (!w || !h || !p) continue;
+      const pixels = new Uint8ClampedArray(w * h * 4);
+      pixels.set(wasm.HEAPU8.subarray(p, p + w * h * 4));
+      const tileCanvas = document.createElement("canvas");
+      tileCanvas.width = w; tileCanvas.height = h;
+      tileCanvas.getContext("2d").putImageData(new ImageData(pixels, w, h), 0, 0);
+      const sx = (x + y) * 24 + (half ? 24 : 0) + wasm._l1_image_offset_x();
+      const sy = (y - x) * 12 + 768 + wasm._l1_image_offset_y();
+      mapCtx.drawImage(tileCanvas, sx, sy);
+      drawn++;
+    }
+  }
+  wasm._free(lookup);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(mapCanvas, 0, 0, 3072, 1536, 0, 64, 768, 384);
+  return "原始 S32 地面預覽：成功繪製 " + drawn + " 片半格；缺少圖塊集：" + (missing.join("、") || "無");
+}
+\nasync function run() {
   if (!wasm) wasm = await createLineageResources();
   const messages = [];
   const idx = await readFile("#idx");
@@ -98,7 +149,7 @@ async function run() {
         return index >= 0 ? file + " → PAK #" + index + "（" + wasm._l1_pak_entry_size(index) + " bytes）" : file + " → 未找到";
       });
       wasm._free(lookup);
-      messages.push(`此 S32 參照的 TIL 圖塊集（${needed.length} 組）：\\n${matches.join("\\n") || "無"}`);
+      messages.push(`此 S32 參照的 TIL 圖塊集（${needed.length} 組）：\\n${matches.join("\\n") || "無"}`);\n      if (pakCount > 0) messages.push(drawS32GroundMap());
     }
     wasm._free(p);
   }
