@@ -701,6 +701,16 @@ defmodule L1jLive.GameLive do
             />
 
             <a
+              href="/lineage-resource-probe/"
+              class="text-[11px] font-bold tracking-widest px-3 py-1 rounded transition"
+              style="color: #E8D39A;
+                     font-family: serif;
+                     background: linear-gradient(180deg, rgba(60,45,28,0.5), rgba(20,15,8,0.5));
+                     border: 1px solid rgba(218,165,32,0.35);"
+            >
+              原始資源
+            </a>
+            <a
               href="/characters"
               class="text-[11px] font-bold tracking-widest uppercase px-3 py-1 rounded transition"
               style="color: #DAA520;
