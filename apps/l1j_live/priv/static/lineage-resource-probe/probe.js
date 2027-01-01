@@ -42,7 +42,8 @@ async function run() {
   if (idx && pak) {
     const ip = alloc(idx), pp = alloc(pak);
     pakCount = wasm._l1_pak_open(ip, idx.length, pp, pak.length, Number(document.querySelector("#encrypted").value));
-    pakPointer = pp;
+    pakPointer = pakCount > 0 ? 1 : 0;
+    wasm._free(pp);
     messages.push("IDX／PAK：" + (pakCount > 0 ? "開啟成功" : "開啟失敗") + "，有效索引 " + pakCount);
     if (pakCount > 0) {
       const namePtr = wasm._malloc(64);
