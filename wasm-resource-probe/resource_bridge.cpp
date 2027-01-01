@@ -75,6 +75,8 @@ uint32_t l1_spr_frame_tile_info(uint32_t frame, uint32_t part, uint32_t field) {
         case 5: return static_cast<uint32_t>(py + d[1]);
         case 6: return d[2];
         case 7: return d[3];
+        case 8: return static_cast<uint32_t>(static_cast<int32_t>(px)); // cell offset for depth ordering
+        case 9: return static_cast<uint32_t>(static_cast<int32_t>(py)); // cell offset for depth ordering
         default: return 0xFFFFFFFFu;
     }
 }
