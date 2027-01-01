@@ -1,4 +1,6 @@
 #include <cstdint>
+#include <algorithm>
+#include <cctype>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -122,6 +124,19 @@ int l1_pak_open(const uint8_t* idx, uint32_t idx_size,
     return static_cast<int>(g_pak_entries.size());
 }
 uint32_t l1_pak_count() { return static_cast<uint32_t>(g_pak_entries.size()); }
+int32_t l1_pak_find_name(const char* name) {
+    if (!name || !*name) return -1;
+    std::string wanted(name);
+    std::transform(wanted.begin(), wanted.end(), wanted.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    for (uint32_t i = 0; i < g_pak_entries.size(); ++i) {
+        std::string candidate = g_pak_entries[i].name;
+        std::transform(candidate.begin(), candidate.end(), candidate.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        if (candidate == wanted) return static_cast<int32_t>(i);
+    }
+    return -1;
+}
 uint32_t l1_pak_entry_offset(uint32_t i) { return i < g_pak_entries.size() ? g_pak_entries[i].offset : 0xFFFFFFFFu; }
 uint32_t l1_pak_entry_size(uint32_t i) { return i < g_pak_entries.size() ? g_pak_entries[i].size : 0; }
 uint32_t l1_pak_entry_name(uint32_t i, char* out, uint32_t capacity) {
