@@ -69,6 +69,27 @@ uint32_t l1_s32_attribute(uint32_t index) {
 }
 uint32_t l1_s32_object_count() { return static_cast<uint32_t>(g_map.objetos.size()); }
 uint32_t l1_s32_object_tile_count() { return static_cast<uint32_t>(g_map.tiles_objetos.size()); }
+uint32_t l1_s32_object_group_start(uint32_t index) {
+    return index < g_map.objetos.size() ? g_map.objetos[index].primera : 0xFFFFFFFFu;
+}
+uint32_t l1_s32_object_group_size(uint32_t index) {
+    return index < g_map.objetos.size() ? g_map.objetos[index].cantidad : 0;
+}
+uint32_t l1_s32_object_group_id(uint32_t index) {
+    return index < g_map.objetos.size() ? g_map.objetos[index].gid : 0xFFFFFFFFu;
+}
+uint32_t l1_s32_roof_count() { return static_cast<uint32_t>(g_map.techos.size()); }
+uint32_t l1_s32_roof(uint32_t index, uint32_t field) {
+    if (index >= g_map.techos.size()) return 0xFFFFFFFFu;
+    const auto& t = g_map.techos[index];
+    switch (field) {
+        case 0: return t.x;
+        case 1: return t.y;
+        case 2: return t.gid;
+        case 3: return t.tipo;
+        default: return 0xFFFFFFFFu;
+    }
+}
 uint32_t l1_s32_object_tileset(uint32_t index) {
     return index < g_map.tiles_objetos.size() ? (g_map.tiles_objetos[index].tile >> 8) : 0xFFFFFFFFu;
 }
