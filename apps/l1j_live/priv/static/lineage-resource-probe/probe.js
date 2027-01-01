@@ -50,10 +50,10 @@ function drawS32GroundMap() {
     groups.get(set).push({ i, tile });
   }
   const lookup = wasm._malloc(128);
-  let drawn = 0, missing = [];
+  let drawn = 0, missing = [];\n  const tileCanvas = document.createElement("canvas");\n  const tileCtx = tileCanvas.getContext("2d");
   for (const [set, entries] of groups) {
     const name = set + ".til";
-    const bytes = new TextEncoder().encode(name + "\\0");
+    const bytes = new TextEncoder().encode(name + "\0");
     wasm.HEAPU8.set(bytes, lookup);
     const pakIndex = wasm._l1_pak_find_name(lookup);
     if (pakIndex < 0) { missing.push(name); continue; }
@@ -143,7 +143,7 @@ function drawS32GroundMap() {
       messages.push(`地面資料：${groundCount} 個半格；地圖物件：${wasm._l1_s32_object_count()} 組；物件圖塊：${objectTileCount}；傳送點：${wasm._l1_s32_portal_count()}`);
       const lookup = wasm._malloc(128);
       const matches = needed.map(file => {
-        const bytes = new TextEncoder().encode(file + "\\0");
+        const bytes = new TextEncoder().encode(file + "\0");
         wasm.HEAPU8.set(bytes, lookup);
         const index = wasm._l1_pak_find_name(lookup);
         return index >= 0 ? file + " → PAK #" + index + "（" + wasm._l1_pak_entry_size(index) + " bytes）" : file + " → 未找到";
