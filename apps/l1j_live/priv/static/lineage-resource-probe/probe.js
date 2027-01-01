@@ -149,7 +149,7 @@ async function drawS32GroundMap() {
           for (const clothingGfx of clothingIds.slice(0, 3)) {
             const fileName = clothingGfx + "-" + activeSpriteSub + ".spr";
             const namePtr = wasm._malloc(fileName.length + 1);
-            wasm.HEAPU8.set(new TextEncoder().encode(fileName + "\\0"), namePtr);
+            wasm.HEAPU8.set(new TextEncoder().encode(fileName + "\0"), namePtr);
             const entry = wasm._l1_pak_find_name(namePtr);
             wasm._free(namePtr);
             if (entry < 0) { complete = false; break; }
@@ -281,7 +281,9 @@ async function run() {
   const sprInput = document.querySelector("#spr").files[0];
   if (sprInput) {
     const match = sprInput.name.match(/^(\d+)-(\d+)\.spr$/i);
-    if (match) {\n      activeSpriteGfx = Number(match[1]);\n      activeSpriteSub = Number(match[2]);
+    if (match) {
+      activeSpriteGfx = Number(match[1]);
+      activeSpriteSub = Number(match[2]);
       try {
         const table = await loadSpriteTable();
         const clothes = clothingGfxFor(Number(match[1]), table);
