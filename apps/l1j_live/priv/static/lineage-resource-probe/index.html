@@ -19,6 +19,8 @@
 <label>將 PAK 內資源當成哪種格式解碼</label><select id="entryType"><option value="spr">SPR 動畫</option><option value="til">TIL 圖塊集</option><option value="s32">S32 地圖區塊</option></select>
 <button id="decodeEntry" type="button">解碼 PAK 指定資源</button>
 <label>角色 SPR 動畫檔（單獨檔案；載入後用第 0 格做遮擋測試）</label><input id="spr" type="file">
+<label>角色動作預覽</label><select id="actionSelect"><option value="3">待機</option><option value="0">走路</option><option value="1">攻擊</option><option value="2">受傷</option><option value="8">死亡</option></select>
+<button id="playAction" type="button">播放所選動作</button><button id="stopAction" type="button">停止動作預覽</button>
 <label>TIL 地圖圖塊檔</label><input id="til" type="file">
 <label>S32 地圖區塊檔</label><input id="s32" type="file">
 <label>地圖區塊左上角 X</label><input id="bx" type="number" value="0">
