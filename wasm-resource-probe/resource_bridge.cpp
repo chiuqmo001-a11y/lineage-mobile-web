@@ -85,7 +85,7 @@ int l1_spr_decode_frame_tile(uint32_t frame, uint32_t part) {
             }
         }
     }
-    if (rd.error) { l1_image_clear(); return 0; }
+    if (rd.error) { g_image.px.clear(); g_image.ancho = g_image.alto = 0; return 0; }
     int px = 0, py = 0;
     lin::posicion_tile(t, px, py);
     g_image.ox = static_cast<int16_t>(px + static_cast<int>(ox));
