@@ -82,6 +82,25 @@ function drawS32GroundMap() {
     const col=Math.max(0,Math.min(1023,Math.floor(sx/24)+512));
     return (((row*1024+col)*256+Math.min(layer,255))*16)+(sub&15);
   };
+  let playerParts=0;
+  if(wasm._l1_spr_frame_tile_count && wasm._l1_spr_frame_tile_info && wasm._l1_spr_decode_frame_tile){
+    const count=wasm._l1_spr_frame_tile_count(0);
+    for(let part=0;part<count;part++){
+      const ox=wasm._l1_spr_frame_tile_info(0,part,4)|0;
+      const oy=wasm._l1_spr_frame_tile_info(0,part,5)|0;
+      const layer=wasm._l1_spr_frame_tile_info(0,part,2);
+      if(layer===0xFFFFFFFF||!wasm._l1_spr_decode_frame_tile(0,part))continue;
+      const w=wasm._l1_image_width(),h=wasm._l1_image_height(),ptr=wasm._l1_image_pixels();
+      if(!w||!h||!ptr)continue;
+      const pixels=new Uint8ClampedArray(w*h*4);
+      pixels.set(wasm.HEAPU8.subarray(ptr,ptr+w*h*4));
+      const sx=(playerX+playerY)*24+ox,sy=(playerY-playerX)*12+768+oy;
+      const row=Math.max(0,Math.min(1023,Math.floor(sy/12)+512));
+      const col=Math.max(0,Math.min(1023,Math.floor(sx/24)+512));
+      all.push({kind:"playerpart",x:playerX,y:playerY,layer,depth:(((row*1024+col)*256+Math.min(layer,255))*16)+4,w,h,ox,oy,pixels});
+      playerParts++;
+    }
+  }
   for(const item of all){
     item.depth=item.layer<=15
       ? ((item.layer+1)*2097152+Math.max(0,(item.y-item.x)+(1<<20)))
@@ -122,6 +141,14 @@ function drawS32GroundMap() {
   }
   // Draw in the original screen-depth order, using the predecoded cache.
   for(const item of all){
+    if(item.kind==="playerpart"){
+      const partCanvas=document.createElement("canvas");
+      partCanvas.width=item.w;partCanvas.height=item.h;
+      partCanvas.getContext("2d").putImageData(new ImageData(item.pixels,item.w,item.h),0,0);
+      mapCtx.drawImage(partCanvas,(item.x+item.y)*24+item.ox,(item.y-item.x)*12+768+item.oy);
+      drawn++;
+      continue;
+    }
     if(item.kind==="player"){
       const px=(item.x+item.y)*24-7,py=(item.y-item.x)*12+768;
       mapCtx.fillStyle="#35d6ff";
@@ -154,7 +181,7 @@ function drawS32GroundMap() {
   ctx.clearRect(0,0,canvas.width,canvas.height);
   ctx.imageSmoothingEnabled=false;
   ctx.drawImage(mapCanvas,0,0,3072,1536,0,64,768,384);
-  return "S32 地圖預覽：地面 "+groundCount+" 片；物件 "+objectCount+" 片（貼地 "+groundObjects+"、立體 "+raisedObjects+"）；屋頂群組 "+roofFade.size+" 組（角色深度標記 "+playerX+","+playerY+"，原版身體層 18）；成功繪製 "+drawn+" 片；缺少圖塊集："+([...missing].join("、")||"無");
+  return "S32 地圖預覽：地面 "+groundCount+" 片；物件 "+objectCount+" 片（貼地 "+groundObjects+"、立體 "+raisedObjects+"）；屋頂群組 "+roofFade.size+" 組（SPR 原始組成區塊 "+playerParts+" 片；角色格 "+playerX+","+playerY+")；成功繪製 "+drawn+" 片；缺少圖塊集："+([...missing].join("、")||"無");
 }
 
 
