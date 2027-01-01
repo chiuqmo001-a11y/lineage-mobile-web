@@ -351,26 +351,71 @@ async function drawS32GroundMap() {
 async function run() {
   if (!wasm) wasm = await createLineageResources();
   const messages = [];
-  const idx = await readFile("#idx");
-  const pak = await readFile("#pak");
-  if (idx && pak) {
-    const ip = alloc(idx), pp = alloc(pak);
-    pakCount = wasm._l1_pak_open(ip, idx.length, pp, pak.length, Number(document.querySelector("#encrypted").value));
-    pakPointer = pakCount > 0 ? 1 : 0;
-    wasm._free(pp);
-    messages.push("IDX／PAK：" + (pakCount > 0 ? "開啟成功" : "開啟失敗") + "，有效索引 " + pakCount);
-    if (pakCount > 0) {
-      const namePtr = wasm._malloc(64);
-      const names = [];
-      for (let i = 0; i < Math.min(pakCount, 20); i++) {
-        wasm._l1_pak_entry_name(i, namePtr, 64);
-        names.push(i + ": " + wasm.UTF8ToString(namePtr) + "（" + wasm._l1_pak_entry_size(i) + " bytes）");
+  const archiveFiles = [...(document.querySelector("#archives")?.files || [])];
+  const archiveMap = new Map();
+  for (const file of archiveFiles) {
+    const match = file.name.match(/^(.*)\.(idx|pak)$/i);
+    if (!match) continue;
+    const key = match[1].toLowerCase();
+    if (!archiveMap.has(key)) archiveMap.set(key, {});
+    archiveMap.get(key)[match[2].toLowerCase()] = file;
+  }
+  const archivePairs = [...archiveMap.entries()]
+    .filter(([, pair]) => pair.idx && pair.pak)
+    .sort(([a], [b]) => a.localeCompare(b));
+  const unmatched = [...archiveMap.entries()].filter(([, pair]) => !pair.idx || !pair.pak);
+  if (archiveFiles.length) {
+    if (!archivePairs.length) messages.push("多資源包未載入：請把同名 IDX 與 PAK 成對選取。");
+    else {
+      pakCount = 0;
+      pakPointer = 0;
+      const encrypted = Number(document.querySelector("#encrypted").value);
+      const loaded = [];
+      for (let i = 0; i < archivePairs.length; i++) {
+        const [base, pair] = archivePairs[i];
+        const [idxBytes, pakBytes] = await Promise.all([
+          pair.idx.arrayBuffer().then(b => new Uint8Array(b)),
+          pair.pak.arrayBuffer().then(b => new Uint8Array(b))
+        ]);
+        const ip = alloc(idxBytes), pp = alloc(pakBytes);
+        let count = 0;
+        try {
+          count = i === 0
+            ? wasm._l1_pak_open(ip, idxBytes.length, pp, pakBytes.length, encrypted)
+            : wasm._l1_pak_append(ip, idxBytes.length, pp, pakBytes.length, encrypted);
+        } finally { wasm._free(ip); wasm._free(pp); }
+        if (count > 0) {
+          pakCount = count;
+          pakPointer = 1;
+          loaded.push(base + "（累計索引 " + count + "）");
+        } else messages.push(base + "：IDX／PAK 解析失敗");
       }
-      wasm._free(namePtr);
-      messages.push("前 20 筆資源：\n" + names.join("\n"));
+      if (unmatched.length) messages.push("未配對檔案略過：" + unmatched.map(([name]) => name).join("、"));
+      messages.push("多資源包載入：" + loaded.length + "/" + archivePairs.length + " 組成功；" + (pakPointer ? "總索引 " + wasm._l1_pak_count() : "沒有有效索引"));
     }
-    wasm._free(ip);
-  } else if (idx || pak) messages.push("IDX 與 PAK 必須成對選取。");
+  } else {
+    const idx = await readFile("#idx");
+    const pak = await readFile("#pak");
+    if (idx && pak) {
+      const ip = alloc(idx), pp = alloc(pak);
+      pakCount = wasm._l1_pak_open(ip, idx.length, pp, pak.length, Number(document.querySelector("#encrypted").value));
+      pakPointer = pakCount > 0 ? 1 : 0;
+      wasm._free(pp);
+      messages.push("IDX／PAK：" + (pakCount > 0 ? "開啟成功" : "開啟失敗") + "，有效索引 " + pakCount);
+      wasm._free(ip);
+    } else if (idx || pak) messages.push("IDX 與 PAK 必須成對選取。");
+  }
+  if (pakPointer && pakCount > 0) {
+    const total = wasm._l1_pak_count();
+    const namePtr = wasm._malloc(96);
+    const names = [];
+    for (let i = 0; i < Math.min(total, 20); i++) {
+      wasm._l1_pak_entry_name(i, namePtr, 96);
+      names.push(i + ": " + wasm.UTF8ToString(namePtr) + "（" + wasm._l1_pak_entry_size(i) + " bytes）");
+    }
+    wasm._free(namePtr);
+    messages.push("前 20 筆資源：\n" + names.join("\n"));
+  }
   const spr = await readFile("#spr");
   const sprInput = document.querySelector("#spr").files[0];
   if (sprInput) {
