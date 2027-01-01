@@ -102,6 +102,9 @@ function drawS32GroundMap() {
     }
   }
   for(const item of all){
+    // SPR parts already carry their own pixel offset and original layer depth.
+    // Do not collapse them back to the character anchor cell.
+    if(item.kind==="playerpart") continue;
     item.depth=item.layer<=15
       ? ((item.layer+1)*2097152+Math.max(0,(item.y-item.x)+(1<<20)))
       : cellDepth(item.x,item.y,item.half,item.layer,12);
