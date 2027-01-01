@@ -52,11 +52,23 @@ uint32_t l1_s32_ground_count() { return static_cast<uint32_t>(g_map.suelo.size()
 uint32_t l1_s32_ground_tile(uint32_t index) {
     return index < g_map.suelo.size() ? g_map.suelo[index] : 0xFFFFFFFFu;
 }
+uint32_t l1_s32_ground_tileset(uint32_t index) {
+    return index < g_map.suelo.size() ? (g_map.suelo[index] >> 8) : 0xFFFFFFFFu;
+}
+uint32_t l1_s32_ground_tile_id(uint32_t index) {
+    return index < g_map.suelo.size() ? (g_map.suelo[index] & 0xFFu) : 0xFFFFFFFFu;
+}
 uint32_t l1_s32_attribute(uint32_t index) {
     return index < g_map.atributos.size() ? g_map.atributos[index] : 0xFFFFFFFFu;
 }
 uint32_t l1_s32_object_count() { return static_cast<uint32_t>(g_map.objetos.size()); }
 uint32_t l1_s32_object_tile_count() { return static_cast<uint32_t>(g_map.tiles_objetos.size()); }
+uint32_t l1_s32_object_tileset(uint32_t index) {
+    return index < g_map.tiles_objetos.size() ? (g_map.tiles_objetos[index].tile >> 8) : 0xFFFFFFFFu;
+}
+uint32_t l1_s32_object_tile_id(uint32_t index) {
+    return index < g_map.tiles_objetos.size() ? (g_map.tiles_objetos[index].tile & 0xFFu) : 0xFFFFFFFFu;
+}
 uint32_t l1_s32_object_tile(uint32_t index, uint32_t field) {
     if (index >= g_map.tiles_objetos.size()) return 0xFFFFFFFFu;
     const auto& t = g_map.tiles_objetos[index];
