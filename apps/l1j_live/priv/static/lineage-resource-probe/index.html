@@ -15,7 +15,10 @@
 <label>IDX 索引檔（Sprite／Tile／Text 的 .idx）</label><input id="idx" type="file">
 <label>PAK 資料檔（對應的 .pak）</label><input id="pak" type="file">
 <label>IDX 是否使用 Lineage DES 加密</label><select id="encrypted"><option value="0">否（Sprite／Tile 常見）</option><option value="1">是（Text.idx）</option></select>
-<label>SPR 動畫檔</label><input id="spr" type="file">
+<label>從 PAK 內取出第幾筆資源（從 0 開始）</label><input id="entryIndex" type="number" min="0" value="0">
+<label>將 PAK 內資源當成哪種格式解碼</label><select id="entryType"><option value="spr">SPR 動畫</option><option value="til">TIL 圖塊集</option><option value="s32">S32 地圖區塊</option></select>
+<button id="decodeEntry" type="button">解碼 PAK 指定資源</button>
+<label>SPR 動畫檔（單獨檔案）</label><input id="spr" type="file">
 <label>TIL 地圖圖塊檔</label><input id="til" type="file">
 <label>S32 地圖區塊檔</label><input id="s32" type="file">
 <label>地圖區塊左上角 X</label><input id="bx" type="number" value="0">
