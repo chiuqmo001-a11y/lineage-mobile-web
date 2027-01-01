@@ -39,6 +39,39 @@ int l1_sprite_blend_mode(uint32_t gfx) {
     return static_cast<int>(g_sprite_table.modo(gfx));
 }
 
+// Native action table (ActionCodes: walk=0, attack=1, damaged=2, idle=3, death=8).
+// Fields: range count, direction flag, speed, then per-frame sub/frame/duration/impact.
+uint32_t l1_sprite_action_count(uint32_t gfx, uint32_t action) {
+    if (action > 255) return 0;
+    const auto* r = g_sprite_table.accion(gfx, static_cast<uint8_t>(action));
+    return r ? r->cantidad : 0;
+}
+uint32_t l1_sprite_action_range_info(uint32_t gfx, uint32_t action, uint32_t field) {
+    if (action > 255) return 0xFFFFFFFFu;
+    const auto* r = g_sprite_table.accion(gfx, static_cast<uint8_t>(action));
+    if (!r) return 0xFFFFFFFFu;
+    switch (field) {
+        case 0: return r->cantidad;
+        case 1: return r->direccional;
+        case 2: return r->velocidad;
+        case 3: return g_sprite_table.ticks(*r);
+        default: return 0xFFFFFFFFu;
+    }
+}
+uint32_t l1_sprite_action_frame_info(uint32_t gfx, uint32_t action, uint32_t index, uint32_t field) {
+    if (action > 255) return 0xFFFFFFFFu;
+    const auto* r = g_sprite_table.accion(gfx, static_cast<uint8_t>(action));
+    if (!r || index >= r->cantidad) return 0xFFFFFFFFu;
+    const auto& f = g_sprite_table.frame(r->primer + index);
+    switch (field) {
+        case 0: return f.sub;
+        case 1: return f.frame;
+        case 2: return f.duracion;
+        case 3: return f.impacto ? 1u : 0u;
+        default: return 0xFFFFFFFFu;
+    }
+}
+
 
 // SPR: open bytes, decode a frame, then read RGBA pixels and anchor offsets.
 uint32_t l1_spr_frame_count(const uint8_t* data, uint32_t size) {
