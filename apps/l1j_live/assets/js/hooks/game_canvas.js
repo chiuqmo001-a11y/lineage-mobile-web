@@ -146,11 +146,114 @@ export default {
         } finally { engine._free(ip); engine._free(pp); }
       }
       db.close();
-      return { count: records.length, entries, mapReady, map: this.localMapInfo || null };
+      const mapDrawn = mapReady ? await this.buildLocalMapBitmap(engine) : false;
+      return { count: records.length, entries, mapReady, mapDrawn, mapTiles: this.localMapDrawnTiles || 0, map: this.localMapInfo || null };
     } catch (error) {
       console.warn("[l1j] Local resource restore failed", error);
       return { count: 0, entries: 0, error: error.message };
     }
+  },
+
+  async buildLocalMapBitmap(engine) {
+    if (!this.localMapInfo || !engine._l1_s32_ground_count || !engine._l1_til_open) return false;
+    const groups = new Map();
+    const add = (packed, x, y, half, layer, base) => {
+      if (packed === 0xFFFFFFFF) return;
+      const set = packed >>> 8, tile = packed & 255;
+      if (!groups.has(set)) groups.set(set, []);
+      groups.get(set).push({ set, tile, x, y, half, layer, base });
+    };
+    const groundCount = engine._l1_s32_ground_count();
+    for (let i = 0; i < groundCount; i++) {
+      const cell = Math.floor(i / 2), half = i & 1;
+      add(engine._l1_s32_ground_tile(i), cell % 64, Math.floor(cell / 64), half, 0, 0);
+    }
+    const objectCount = engine._l1_s32_object_tile_count();
+    for (let i = 0; i < objectCount; i++) {
+      const xh = engine._l1_s32_object_tile(i, 0);
+      add(engine._l1_s32_object_tile(i, 4), Math.floor(xh / 2),
+        engine._l1_s32_object_tile(i, 1), xh & 1,
+        engine._l1_s32_object_tile(i, 2), engine._l1_s32_object_tile(i, 3));
+    }
+    if (!groundCount && !objectCount) return false;
+
+    const decoded = new Map();
+    const namePtr = engine._malloc(128);
+    try {
+      for (const [set, items] of groups) {
+        const name = new TextEncoder().encode(set + ".til\\0");
+        engine.HEAPU8.set(name, namePtr);
+        const entry = engine._l1_pak_find_name(namePtr);
+        if (entry < 0) continue;
+        const data = engine._l1_pak_entry_data(entry);
+        const size = engine._l1_pak_entry_size(entry);
+        if (!data || !size || !engine._l1_til_open(data, size)) continue;
+        const seen = new Set();
+        for (const item of items) {
+          const key = item.set + ":" + item.tile + ":" + item.half;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          if (!engine._l1_til_decode(item.tile, item.half)) continue;
+          const w = engine._l1_image_width(), h = engine._l1_image_height();
+          const ptr = engine._l1_image_pixels();
+          if (!w || !h || !ptr) continue;
+          const pixels = new Uint8ClampedArray(w * h * 4);
+          pixels.set(engine.HEAPU8.subarray(ptr, ptr + w * h * 4));
+          const mode = engine._l1_til_blend_mode(item.tile);
+          if (mode === 3) for (let p = 3; p < pixels.length; p += 4) pixels[p] = Math.round(pixels[p] * 0.5);
+          decoded.set(key, { w, h, pixels, mode, ox: engine._l1_image_offset_x(), oy: engine._l1_image_offset_y() });
+        }
+      }
+    } finally {
+      engine._free(namePtr);
+    }
+
+    const mapCanvas = document.createElement("canvas");
+    mapCanvas.width = 3072;
+    mapCanvas.height = 1536;
+    const mapCtx = mapCanvas.getContext("2d");
+    if (!mapCtx) return false;
+    mapCtx.imageSmoothingEnabled = false;
+    const tileCanvas = document.createElement("canvas");
+    const tileCtx = tileCanvas.getContext("2d");
+    const cellDepth = (x, y, half, layer, sub) => {
+      const sx = (x + y) * 24 + (half ? 24 : 0);
+      const sy = (y - x) * 12;
+      const row = Math.max(0, Math.min(1023, Math.floor(sy / 12) + 512));
+      const col = Math.max(0, Math.min(1023, Math.floor(sx / 24) + 512));
+      return (((row * 1024 + col) * 256 + Math.min(layer, 255)) * 16) + (sub & 15);
+    };
+    for (const item of groups.values()) {
+      for (const tile of item) {
+        tile.depth = tile.layer <= 15
+          ? ((tile.layer + 1) * 2097152 + Math.max(0, (tile.y - tile.x) + (1 << 20)))
+          : cellDepth(tile.x, tile.y, tile.half, tile.layer, 12);
+      }
+    }
+    const all = [...groups.values()].flat().sort((a, b) => {
+      const ag = a.layer > 15 ? 1 : 0, bg = b.layer > 15 ? 1 : 0;
+      return ag - bg || a.depth - b.depth;
+    });
+    let drawn = 0;
+    for (const item of all) {
+      const tile = decoded.get(item.set + ":" + item.tile + ":" + item.half);
+      if (!tile || tile.mode === 1) continue;
+      tileCanvas.width = tile.w;
+      tileCanvas.height = tile.h;
+      tileCtx.putImageData(new ImageData(tile.pixels, tile.w, tile.h), 0, 0);
+      mapCtx.globalCompositeOperation = ({ 0: "source-over", 2: "screen", 3: "source-over", 4: "multiply", 5: "lighter" })[tile.mode] || "source-over";
+      mapCtx.globalAlpha = tile.mode === 3 ? 0.5 : 1;
+      mapCtx.drawImage(tileCanvas,
+        (item.x + item.y) * 24 + (item.half ? 24 : 0) + tile.ox,
+        (item.y - item.x) * 12 + 768 + tile.oy);
+      mapCtx.globalAlpha = 1;
+      mapCtx.globalCompositeOperation = "source-over";
+      drawn++;
+    }
+    if (!drawn) return false;
+    this.localMapCanvas = mapCanvas;
+    this.localMapDrawnTiles = drawn;
+    return true;
   },
 
   // Find the entity (PC/NPC) under a canvas-local pixel coord.
@@ -266,6 +369,16 @@ export default {
   drawTileBackground(ctx) {
     const w = this.viewWidth
     const h = this.viewHeight
+
+    if (this.localMapCanvas) {
+      const x = 128 - this.camera.x + w / 2;
+      const y = 192 - this.camera.y + h / 2;
+      ctx.fillStyle = "#201b16";
+      ctx.fillRect(0, 0, w, h);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(this.localMapCanvas, x, y, 768, 384);
+      return;
+    }
 
     // Soft base (NOT pitch-black so the canvas doesn't feel like a void).
     ctx.fillStyle = "#3A2818"
