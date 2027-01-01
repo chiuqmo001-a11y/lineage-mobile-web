@@ -74,7 +74,7 @@ function drawS32GroundMap() {
   for(const item of all){
     let index=cache.get(item.set);
     if(index===undefined){
-      const bytes=new TextEncoder().encode(item.set+".til\\0");
+      const bytes=new TextEncoder().encode(item.set+".til\0");
       wasm.HEAPU8.set(bytes,lookup);
       index=wasm._l1_pak_find_name(lookup);
       cache.set(item.set,index);
@@ -99,7 +99,9 @@ function drawS32GroundMap() {
   ctx.drawImage(mapCanvas,0,0,3072,1536,0,64,768,384);
   return "S32 地圖預覽：地面 "+groundCount+" 片；物件 "+objectCount+" 片（貼地 "+groundObjects+"、立體 "+raisedObjects+"）；成功繪製 "+drawn+" 片；缺少圖塊集："+([...missing].join("、")||"無");
 }
-\n\nasync function run() {
+
+
+async function run() {
   if (!wasm) wasm = await createLineageResources();
   const messages = [];
   const idx = await readFile("#idx");
