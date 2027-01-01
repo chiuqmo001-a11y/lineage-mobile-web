@@ -117,7 +117,7 @@ function drawS32GroundMap() {
   const tileCanvas=document.createElement("canvas"),tileCtx=tileCanvas.getContext("2d");
   // Decode in TIL-set batches so an interleaved draw order does not reopen the same TIL repeatedly.
   for(const [set,items] of groups){
-    const bytes=new TextEncoder().encode(set+".til\\0");
+    const bytes=new TextEncoder().encode(set+".til\0");
     wasm.HEAPU8.set(bytes,lookup);
     const index=wasm._l1_pak_find_name(lookup);
     pakIndex.set(set,index);
