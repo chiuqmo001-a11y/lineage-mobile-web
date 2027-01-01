@@ -7,6 +7,7 @@ on:
       - wasm-resource-probe
     paths:
       - "wasm-resource-probe/**"
+      - "apps/l1j_live/priv/static/lineage-resource-probe/**"
       - ".github/workflows/wasm-resource-probe.yml"
 
 permissions:
