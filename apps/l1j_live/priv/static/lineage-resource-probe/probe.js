@@ -62,15 +62,33 @@ function clothingGfxFor(bodyGfx) {
 
 function actionFrames(gfx, action) {
   const count = wasm._l1_sprite_action_count(gfx, action);
+  const speed = Math.max(1, wasm._l1_sprite_action_range_info(gfx, action, 2));
+  const directional = wasm._l1_sprite_action_range_info(gfx, action, 1) !== 0;
   const frames = [];
   for (let i = 0; i < count; i++) {
     frames.push({
       sub: wasm._l1_sprite_action_frame_info(gfx, action, i, 0),
       frame: wasm._l1_sprite_action_frame_info(gfx, action, i, 1),
-      duration: Math.max(1, wasm._l1_sprite_action_frame_info(gfx, action, i, 2))
+      duration: Math.max(0, wasm._l1_sprite_action_frame_info(gfx, action, i, 2)),
+      speed, directional
     });
   }
   return frames;
+}
+function openSpriteSubFromPak(gfx, sub) {
+  if (!pakPointer || pakCount <= 0) return 0;
+  const namePtr = wasm._malloc(64);
+  const name = new TextEncoder().encode(String(gfx) + "-" + String(sub) + ".spr\\0");
+  wasm.HEAPU8.set(name, namePtr);
+  const index = wasm._l1_pak_find_name(namePtr);
+  wasm._free(namePtr);
+  if (index < 0) return 0;
+  const ptr = wasm._l1_pak_entry_data(index);
+  const size = wasm._l1_pak_entry_size(index);
+  if (!ptr || !size || !wasm._l1_spr_open(ptr, size)) return 0;
+  activeSprFrameCount = wasm._l1_spr_frame_count(ptr, size);
+  activeSpriteSub = sub;
+  return activeSprFrameCount;
 }
 function stopActionPreview() {
   if (animationTimer !== null) clearTimeout(animationTimer);
@@ -83,19 +101,26 @@ function playActionPreview() {
     return;
   }
   const action = Number(document.querySelector("#actionSelect").value);
-  const frames = actionFrames(activeSpriteGfx, action).filter(f => f.sub === activeSpriteSub && f.frame < activeSprFrameCount);
+  const frames = actionFrames(activeSpriteGfx, action);
   if (!frames.length) {
-    say("這個動作沒有指向目前已載入方向子圖的有效影格。若動作表使用其他 sub，需從 PAK 自動切換子圖後才能完整播放。");
+    say("這個 GFX 沒有此動作的原生影格資料。");
     return;
   }
+  const heading = frames[0].directional ? Math.max(0, activeSpriteSub - frames[0].sub) : 0;
   let index = 0;
   const tick = () => {
     const f = frames[index];
-    const msg = drawDecodedImage(f.frame);
+    const targetSub = f.sub + (f.directional ? heading : 0);
+    let opened = 0;
+    if (targetSub !== activeSpriteSub) opened = openSpriteSubFromPak(activeSpriteGfx, targetSub);
+    const valid = (opened > 0 || targetSub === activeSpriteSub) && f.frame < activeSprFrameCount;
+    const msg = valid ? drawDecodedImage(f.frame)
+      : "找不到或無法解碼子圖 " + targetSub + " 的影格 " + f.frame + "（請確認已載入對應 PAK／IDX）";
+    const ms = f.duration * 1000 / f.speed;
     status.textContent = "動作預覽：" + document.querySelector("#actionSelect").selectedOptions[0].text +
-      "；sub " + f.sub + "；frame " + f.frame + "；" + f.duration + " ticks\n" + msg;
+      "；sub " + targetSub + "；frame " + f.frame + "；" + f.duration + " ticks / " + ms.toFixed(1) + " ms\\n" + msg;
     index = (index + 1) % frames.length;
-    animationTimer = setTimeout(tick, f.duration * 50);
+    animationTimer = setTimeout(tick, Math.max(1, ms));
   };
   tick();
 }
