@@ -107,7 +107,7 @@ function drawS32GroundMap() {
       : cellDepth(item.x,item.y,item.half,item.layer,12);
   }
   // A diagnostic player-foot marker is inserted at original body layer 18/sub-layer 4.
-  all.push({kind:"player",x:playerX,y:playerY,half:0,layer:18,depth:cellDepth(playerX,playerY,0,18,4)});
+  if(playerParts===0) all.push({kind:"player",x:playerX,y:playerY,half:0,layer:18,depth:cellDepth(playerX,playerY,0,18,4)});
   all.sort((a,b)=>{
     const ag=a.layer<=15?0:1,bg=b.layer<=15?0:1;
     return ag-bg||a.depth-b.depth;
