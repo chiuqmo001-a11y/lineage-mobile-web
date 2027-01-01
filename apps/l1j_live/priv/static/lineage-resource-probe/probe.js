@@ -63,6 +63,31 @@ function clothingGfxFor(bodyGfx, bytes) {
   return [];
 }
 
+let activeSpriteGfx = null;
+let activeSpriteSub = null;
+function captureSprParts(frame, subLayer, playerX, playerY) {
+  const parts = [];
+  if (!wasm._l1_spr_decode_frame(frame)) return parts;
+  const count = wasm._l1_spr_frame_tile_count(frame);
+  for (let part = 0; part < count; part++) {
+    const ox = wasm._l1_spr_frame_tile_info(frame, part, 4) | 0;
+    const oy = wasm._l1_spr_frame_tile_info(frame, part, 5) | 0;
+    const layer = wasm._l1_spr_frame_tile_info(frame, part, 2);
+    if (layer === 0xFFFFFFFF || !wasm._l1_spr_decode_frame_tile(frame, part)) return [];
+    const w = wasm._l1_image_width(), h = wasm._l1_image_height(), ptr = wasm._l1_image_pixels();
+    if (!w || !h || !ptr) return [];
+    const pixels = new Uint8ClampedArray(w * h * 4);
+    pixels.set(wasm.HEAPU8.subarray(ptr, ptr + w * h * 4));
+    const sx = (playerX + playerY) * 24 + ox, sy = (playerY - playerX) * 12 + 768 + oy;
+    const row = Math.max(0, Math.min(1023, Math.floor(sy / 12) + 512));
+    const col = Math.max(0, Math.min(1023, Math.floor(sx / 24) + 512));
+    parts.push({kind:"playerpart",x:playerX,y:playerY,layer,
+      depth:(((row*1024+col)*256+Math.min(layer,255))*16)+subLayer,
+      subLayer,w,h,ox,oy,pixels});
+  }
+  return parts;
+}
+
 function drawS32GroundMap() {
   const mapCanvas=document.createElement("canvas");
   mapCanvas.width=3072; mapCanvas.height=1536;
@@ -111,22 +136,35 @@ function drawS32GroundMap() {
     return (((row*1024+col)*256+Math.min(layer,255))*16)+(sub&15);
   };
   let playerParts=0;
-  if(wasm._l1_spr_frame_tile_count && wasm._l1_spr_frame_tile_info && wasm._l1_spr_decode_frame_tile){
-    const count=wasm._l1_spr_frame_tile_count(0);
-    for(let part=0;part<count;part++){
-      const ox=wasm._l1_spr_frame_tile_info(0,part,4)|0;
-      const oy=wasm._l1_spr_frame_tile_info(0,part,5)|0;
-      const layer=wasm._l1_spr_frame_tile_info(0,part,2);
-      if(layer===0xFFFFFFFF||!wasm._l1_spr_decode_frame_tile(0,part))continue;
-      const w=wasm._l1_image_width(),h=wasm._l1_image_height(),ptr=wasm._l1_image_pixels();
-      if(!w||!h||!ptr)continue;
-      const pixels=new Uint8ClampedArray(w*h*4);
-      pixels.set(wasm.HEAPU8.subarray(ptr,ptr+w*h*4));
-      const sx=(playerX+playerY)*24+ox,sy=(playerY-playerX)*12+768+oy;
-      const row=Math.max(0,Math.min(1023,Math.floor(sy/12)+512));
-      const col=Math.max(0,Math.min(1023,Math.floor(sx/24)+512));
-      all.push({kind:"playerpart",x:playerX,y:playerY,layer,depth:(((row*1024+col)*256+Math.min(layer,255))*16)+4,w,h,ox,oy,pixels});
-      playerParts++;
+  if (wasm._l1_spr_frame_tile_count && wasm._l1_spr_frame_tile_info && wasm._l1_spr_decode_frame_tile) {
+    const bodyParts = captureSprParts(0, 4, playerX, playerY);
+    all.push(...bodyParts);
+    playerParts += bodyParts.length;
+    if (bodyParts.length && activeSpriteGfx !== null && activeSpriteSub !== null && pakCount > 0) {
+      try {
+        const clothingIds = clothingGfxFor(activeSpriteGfx, await loadSpriteTable());
+        if (clothingIds.length) {
+          const pendingLayers = [];
+          let complete = true;
+          for (const clothingGfx of clothingIds.slice(0, 3)) {
+            const fileName = clothingGfx + "-" + activeSpriteSub + ".spr";
+            const namePtr = wasm._malloc(fileName.length + 1);
+            wasm.HEAPU8.set(new TextEncoder().encode(fileName + "\\0"), namePtr);
+            const entry = wasm._l1_pak_find_name(namePtr);
+            wasm._free(namePtr);
+            if (entry < 0) { complete = false; break; }
+            const dataPtr = wasm._l1_pak_entry_data(entry), dataSize = wasm._l1_pak_entry_size(entry);
+            const frameCount = wasm._l1_spr_frame_count(dataPtr, dataSize);
+            if (frameCount <= 0 || !wasm._l1_spr_open(dataPtr, dataSize)) { complete = false; break; }
+            const layerParts = captureSprParts(0, 5 + pendingLayers.length, playerX, playerY);
+            if (!layerParts.length) { complete = false; break; }
+            pendingLayers.push(layerParts);
+          }
+          if (complete && pendingLayers.length === clothingIds.length) {
+            for (const layer of pendingLayers) { all.push(...layer); playerParts += layer.length; }
+          }
+        }
+      } catch (error) { console.warn("Clothing SPR layers could not be loaded:", error); }
     }
   }
   for(const item of all){
@@ -242,8 +280,8 @@ async function run() {
   const spr = await readFile("#spr");
   const sprInput = document.querySelector("#spr").files[0];
   if (sprInput) {
-    const match = sprInput.name.match(/^(\d+)-\d+\.spr$/i);
-    if (match) {
+    const match = sprInput.name.match(/^(\\d+)-(\\d+)\\.spr$/i);
+    if (match) {\n      activeSpriteGfx = Number(match[1]);\n      activeSpriteSub = Number(match[2]);
       try {
         const table = await loadSpriteTable();
         const clothes = clothingGfxFor(Number(match[1]), table);
