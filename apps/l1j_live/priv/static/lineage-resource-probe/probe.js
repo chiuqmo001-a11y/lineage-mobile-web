@@ -8,7 +8,8 @@ let pakPointer = 0;
 let pakCount = 0;
 let activeSprFrameCount = 0;
 let animationTimer = null;
-const say = (s) => { status.textContent = s; };\n
+const say = (s) => { status.textContent = s; };
+
 const RESOURCE_DB = "lineage-local-resources";
 function openResourceDB() {
   return new Promise((resolve, reject) => {
@@ -16,13 +17,23 @@ function openResourceDB() {
     request.onupgradeneeded = () => {
       const db = request.result;
       if (!db.objectStoreNames.contains("archives")) db.createObjectStore("archives", { keyPath: "name" });
-      if (!db.objectStoreNames.contains("settings")) db.createObjectStore("settings", { keyPath: "key" });\n      if (!db.objectStoreNames.contains("maps")) db.createObjectStore("maps", { keyPath: "name" });
+      if (!db.objectStoreNames.contains("settings")) db.createObjectStore("settings", { keyPath: "key" });
+      if (!db.objectStoreNames.contains("maps")) db.createObjectStore("maps", { keyPath: "name" });
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
 }
-async function saveLocalMap(name, blob, bx, by) {\n  const db = await openResourceDB();\n  await new Promise((resolve, reject) => {\n    const tx = db.transaction("maps", "readwrite");\n    tx.objectStore("maps").put({ name, blob, bx, by });\n    tx.oncomplete = resolve; tx.onerror = () => reject(tx.error);\n  });\n  db.close();\n}\nasync function saveLocalArchives(pairs, encrypted) {
+async function saveLocalMap(name, blob, bx, by) {
+  const db = await openResourceDB();
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction("maps", "readwrite");
+    tx.objectStore("maps").put({ name, blob, bx, by });
+    tx.oncomplete = resolve; tx.onerror = () => reject(tx.error);
+  });
+  db.close();
+}
+async function saveLocalArchives(pairs, encrypted) {
   const db = await openResourceDB();
   await new Promise((resolve, reject) => {
     const tx = db.transaction(["archives", "settings"], "readwrite");
@@ -395,7 +406,8 @@ async function run() {
   if (archiveFiles.length) {
     if (!archivePairs.length) messages.push("多資源包未載入：請把同名 IDX 與 PAK 成對選取。");
     else {
-      try { await saveLocalArchives(archivePairs.map(([name, pair]) => [name, pair]), Number(document.querySelector("#encrypted").value)); messages.push("已保存到此 iPhone 瀏覽器本機資源庫，不會上傳。"); } catch (error) { messages.push("本機保存失敗（本頁仍可使用）：" + error.message); }\n      pakCount = 0;
+      try { await saveLocalArchives(archivePairs.map(([name, pair]) => [name, pair]), Number(document.querySelector("#encrypted").value)); messages.push("已保存到此 iPhone 瀏覽器本機資源庫，不會上傳。"); } catch (error) { messages.push("本機保存失敗（本頁仍可使用）：" + error.message); }
+      pakCount = 0;
       pakPointer = 0;
       const encrypted = Number(document.querySelector("#encrypted").value);
       const loaded = [];
