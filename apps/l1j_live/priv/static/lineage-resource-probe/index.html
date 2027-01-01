@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>天堂原始資源解碼測試</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;padding:16px;background:#15120f;color:#eee;font:15px system-ui,sans-serif}h1{font-size:20px;color:#e8c878}p{color:#b9b0a5;line-height:1.5}.panel{background:#24201b;border:1px solid #514331;border-radius:12px;padding:14px;margin:12px 0}label{display:block;margin:12px 0 6px;color:#e8c878}input,button{width:100%;padding:12px;border-radius:8px;border:1px solid #695638;background:#171411;color:#fff}button{background:#6b4a20;font-weight:700;margin-top:12px}canvas{width:100%;height:auto;image-rendering:pixelated;background:#090909;border:1px solid #66543a;margin-top:12px}pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#b8e6b2;font-size:12px}
+</style>
+</head>
+<body>
+<h1>天堂原始資源解碼測試</h1>
+<p>這是獨立測試頁，不會改動正式遊戲。選擇已解包的 SPR、TIL 或 S32 原始檔，測試瀏覽器端解碼。整包 PAK／IDX 尚未接入這個測試頁。</p>
+<div class="panel">
+<label>SPR 動畫檔</label><input id="spr" type="file">
+<label>TIL 地圖圖塊檔</label><input id="til" type="file">
+<label>S32 地圖區塊檔</label><input id="s32" type="file">
+<label>地圖區塊左上角 X</label><input id="bx" type="number" value="0">
+<label>地圖區塊左上角 Y</label><input id="by" type="number" value="0">
+<button id="decode">載入並解碼選取資源</button>
+<pre id="status">等待載入 WASM 解碼器…</pre>
+<canvas id="preview" width="768" height="512"></canvas>
+</div>
+<script type="module" src="./probe.js"></script>
+</body></html>
