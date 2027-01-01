@@ -69,7 +69,7 @@ int l1_spr_decode_frame_tile(uint32_t frame, uint32_t part) {
     lin::LectorBinario rd{bytes};
     const uint32_t ox = rd.u8_(), oy = rd.u8_(), w = rd.u8_(), h = rd.u8_();
     if (rd.error || !w || !h || w > 512 || h > 512) return 0;
-    g_image.prepar(static_cast<uint16_t>(w), static_cast<uint16_t>(h));
+    g_image.preparar(static_cast<uint16_t>(w), static_cast<uint16_t>(h));
     for (uint32_t y = 0; y < h && !rd.error; ++y) {
         const uint32_t spans = rd.u8_();
         uint32_t x = 0;
