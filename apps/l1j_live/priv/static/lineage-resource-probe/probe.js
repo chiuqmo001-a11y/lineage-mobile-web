@@ -165,7 +165,8 @@ async function run() {
         return index >= 0 ? file + " → PAK #" + index + "（" + wasm._l1_pak_entry_size(index) + " bytes）" : file + " → 未找到";
       });
       wasm._free(lookup);
-      messages.push(`此 S32 參照的 TIL 圖塊集（${needed.length} 組）：\\n${matches.join("\\n") || "無"}`);\n      if (pakCount > 0) messages.push(drawS32GroundMap());
+      messages.push(`此 S32 參照的 TIL 圖塊集（${needed.length} 組）：\n${matches.join("\n") || "無"}`);
+      if (pakCount > 0) messages.push(drawS32GroundMap());
     }
     wasm._free(p);
   }
