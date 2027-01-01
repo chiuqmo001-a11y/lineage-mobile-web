@@ -12,17 +12,17 @@ const say = (s) => { status.textContent = s; };\n
 const RESOURCE_DB = "lineage-local-resources";
 function openResourceDB() {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(RESOURCE_DB, 1);
+    const request = indexedDB.open(RESOURCE_DB, 2);
     request.onupgradeneeded = () => {
       const db = request.result;
       if (!db.objectStoreNames.contains("archives")) db.createObjectStore("archives", { keyPath: "name" });
-      if (!db.objectStoreNames.contains("settings")) db.createObjectStore("settings", { keyPath: "key" });
+      if (!db.objectStoreNames.contains("settings")) db.createObjectStore("settings", { keyPath: "key" });\n      if (!db.objectStoreNames.contains("maps")) db.createObjectStore("maps", { keyPath: "name" });
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
 }
-async function saveLocalArchives(pairs, encrypted) {
+async function saveLocalMap(name, blob, bx, by) {\n  const db = await openResourceDB();\n  await new Promise((resolve, reject) => {\n    const tx = db.transaction("maps", "readwrite");\n    tx.objectStore("maps").put({ name, blob, bx, by });\n    tx.oncomplete = resolve; tx.onerror = () => reject(tx.error);\n  });\n  db.close();\n}\nasync function saveLocalArchives(pairs, encrypted) {
   const db = await openResourceDB();
   await new Promise((resolve, reject) => {
     const tx = db.transaction(["archives", "settings"], "readwrite");
@@ -547,3 +547,10 @@ document.querySelector("#decode").addEventListener("click", () => {
 });
 createLineageResources().then(m => { wasm = m; say("WASM 解碼器載入成功。請選擇資源檔。"); })
   .catch(e => say("WASM 載入失敗：" + (e?.message || e)));
+  const s32File = document.querySelector("#s32").files[0];
+  if (s32File) {
+    try {
+      await saveLocalMap(s32File.name, s32File, Number(document.querySelector("#bx").value)||0, Number(document.querySelector("#by").value)||0);
+      messages.push("S32 地圖已保存到本機資源庫。");
+    } catch (error) { messages.push("S32 本機保存失敗：" + error.message); }
+  }
