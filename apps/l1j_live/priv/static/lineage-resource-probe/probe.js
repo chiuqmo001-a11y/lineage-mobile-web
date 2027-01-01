@@ -41,12 +41,25 @@ function drawS32GroundMap() {
   const mapCtx=mapCanvas.getContext("2d");
   mapCtx.imageSmoothingEnabled=false;
   const groups=new Map();
-  const add=(value,x,y,half,layer,base)=>{
+  const add=(value,x,y,half,layer,base,gid=0xFFFFFFFF)=>{
     if(value===0xFFFFFFFF)return;
     const set=value>>>8,tile=value&255;
     if(!groups.has(set))groups.set(set,[]);
-    groups.get(set).push({tile,x,y,half,layer,base,set});
+    groups.get(set).push({tile,x,y,half,layer,base,set,gid});
   };
+  const playerX=Number(document.querySelector("#playerX").value)||0;
+  const playerY=Number(document.querySelector("#playerY").value)||0;
+  const roofFade=new Map();
+  for(let i=0,n=wasm._l1_s32_roof_count();i<n;i++){
+    if(wasm._l1_s32_roof(i,0)===playerX&&wasm._l1_s32_roof(i,1)===playerY)
+      roofFade.set(wasm._l1_s32_roof(i,2),wasm._l1_s32_roof(i,3));
+  }
+  const objectGid=new Uint32Array(wasm._l1_s32_object_tile_count());
+  objectGid.fill(0xFFFFFFFF);
+  for(let i=0,n=wasm._l1_s32_object_count();i<n;i++){
+    const first=wasm._l1_s32_object_group_start(i),count=wasm._l1_s32_object_group_size(i),gid=wasm._l1_s32_object_group_id(i);
+    for(let j=0;j<count&&first+j<objectGid.length;j++)objectGid[first+j]=gid;
+  }
   const groundCount=wasm._l1_s32_ground_count();
   for(let i=0;i<groundCount;i++){
     const cell=Math.floor(i/2),half=i&1;
@@ -57,7 +70,7 @@ function drawS32GroundMap() {
   for(let i=0;i<objectCount;i++){
     const xh=wasm._l1_s32_object_tile(i,0),y=wasm._l1_s32_object_tile(i,1);
     const layer=wasm._l1_s32_object_tile(i,2),base=wasm._l1_s32_object_tile(i,3);
-    add(wasm._l1_s32_object_tile(i,4),Math.floor(xh/2),y,xh&1,layer,base);
+    add(wasm._l1_s32_object_tile(i,4),Math.floor(xh/2),y,xh&1,layer,base,objectGid[i]);
     if(layer<=15)groundObjects++;else raisedObjects++;
   }
   const all=[];
@@ -110,7 +123,10 @@ function drawS32GroundMap() {
     const sx=(item.x+item.y)*24+(item.half?24:0)+tile.ox;
     const sy=(item.y-item.x)*12+768+tile.oy;
     mapCtx.globalCompositeOperation=({0:"source-over",2:"screen",3:"source-over",4:"multiply",5:"lighter"})[tile.mode]||"source-over";
+    const roofType=roofFade.get(item.gid);
+    mapCtx.globalAlpha=roofType===undefined?1:(roofType===1?0:0.5);
     mapCtx.drawImage(tileCanvas,sx,sy);
+    mapCtx.globalAlpha=1;
     mapCtx.globalCompositeOperation="source-over";
     drawn++;
   }
@@ -118,7 +134,7 @@ function drawS32GroundMap() {
   ctx.clearRect(0,0,canvas.width,canvas.height);
   ctx.imageSmoothingEnabled=false;
   ctx.drawImage(mapCanvas,0,0,3072,1536,0,64,768,384);
-  return "S32 地圖預覽：地面 "+groundCount+" 片；物件 "+objectCount+" 片（貼地 "+groundObjects+"、立體 "+raisedObjects+"）；成功繪製 "+drawn+" 片；缺少圖塊集："+([...missing].join("、")||"無");
+  return "S32 地圖預覽：地面 "+groundCount+" 片；物件 "+objectCount+" 片（貼地 "+groundObjects+"、立體 "+raisedObjects+"）；屋頂群組 "+roofFade.size+" 組（角色測試座標 "+playerX+","+playerY+"）；成功繪製 "+drawn+" 片；缺少圖塊集："+([...missing].join("、")||"無");
 }
 
 
