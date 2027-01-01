@@ -465,7 +465,9 @@ document.querySelector("#decodeEntry").addEventListener("click", () => {
     say(msg);
   } catch (e) { say("解碼錯誤：" + (e?.message || e)); }
 });
-document.querySelector("#playAction").addEventListener("click", () => playActionPreview());\ndocument.querySelector("#stopAction").addEventListener("click", () => stopActionPreview());\ndocument.querySelector("#decode").addEventListener("click", () => {
+document.querySelector("#playAction").addEventListener("click", () => playActionPreview());
+document.querySelector("#stopAction").addEventListener("click", () => stopActionPreview());
+document.querySelector("#decode").addEventListener("click", () => {
   stopActionPreview();
   say("正在解碼…");
   run().catch(e => say("解碼錯誤：" + (e?.message || e)));
