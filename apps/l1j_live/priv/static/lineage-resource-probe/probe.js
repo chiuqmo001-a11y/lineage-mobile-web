@@ -370,7 +370,8 @@ async function run() {
     const n = wasm._l1_spr_frame_count(p, spr.length);
     const ok = wasm._l1_spr_open(p, spr.length);
     messages.push(`SPR：${ok ? "開啟成功" : "開啟失敗"}，影格數 ${n}`);
-    activeSprFrameCount = ok ? n : 0;\n    if (ok && n) messages.push(drawDecodedImage(0));
+    activeSprFrameCount = ok ? n : 0;
+    if (ok && n) messages.push(drawDecodedImage(0));
     wasm._free(p);
   }
   const til = await readFile("#til");
