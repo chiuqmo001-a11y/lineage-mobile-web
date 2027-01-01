@@ -34,7 +34,65 @@ int l1_spr_decode_frame(uint32_t frame) {
     return g_spr.componer_frame(frame, g_image) ? 1 : 0;
 }
 
-// TIL: decode either half of a ground diamond or a transparent tile.
+
+uint32_t l1_spr_frame_tile_count(uint32_t frame) {
+    return frame < g_spr.frames.size() ? g_spr.frames[frame].ntiles : 0;
+}
+uint32_t l1_spr_frame_tile_info(uint32_t frame, uint32_t part, uint32_t field) {
+    if (frame >= g_spr.frames.size()) return 0xFFFFFFFFu;
+    const auto& f = g_spr.frames[frame];
+    if (part >= f.ntiles) return 0xFFFFFFFFu;
+    const auto& t = g_spr.tiles_frame[f.primer_tile + part];
+    int px = 0, py = 0;
+    lin::posicion_tile(t, px, py);
+    if (t.tile >= g_spr.tiles.size() || g_spr.tiles[t.tile].size() < 4) return 0xFFFFFFFFu;
+    const auto d = g_spr.tiles[t.tile];
+    switch (field) {
+        case 0: return static_cast<uint32_t>(static_cast<int32_t>(t.x));
+        case 1: return static_cast<uint32_t>(static_cast<int32_t>(t.y));
+        case 2: return t.h;
+        case 3: return t.tile;
+        case 4: return static_cast<uint32_t>(px + d[0]);
+        case 5: return static_cast<uint32_t>(py + d[1]);
+        case 6: return d[2];
+        case 7: return d[3];
+        default: return 0xFFFFFFFFu;
+    }
+}
+int l1_spr_decode_frame_tile(uint32_t frame, uint32_t part) {
+    if (frame >= g_spr.frames.size()) return 0;
+    const auto& f = g_spr.frames[frame];
+    if (part >= f.ntiles) return 0;
+    const auto& t = g_spr.tiles_frame[f.primer_tile + part];
+    if (t.tile >= g_spr.tiles.size()) return 0;
+    lin::Bytes bytes = g_spr.tiles[t.tile];
+    lin::LectorBinario rd{bytes};
+    const uint32_t ox = rd.u8_(), oy = rd.u8_(), w = rd.u8_(), h = rd.u8_();
+    if (rd.error || !w || !h || w > 512 || h > 512) return 0;
+    g_image.prepar(static_cast<uint16_t>(w), static_cast<uint16_t>(h));
+    for (uint32_t y = 0; y < h && !rd.error; ++y) {
+        const uint32_t spans = rd.u8_();
+        uint32_t x = 0;
+        if (spans > w + 1) return 0;
+        for (uint32_t s = 0; s < spans && !rd.error; ++s) {
+            x += rd.u8_() / 2;
+            const uint32_t n = rd.u8_();
+            if (x + n > w) return 0;
+            for (uint32_t k = 0; k < n; ++k, ++x) {
+                uint16_t c = g_spr.paleta.empty() ? rd.u16_() : g_spr.paleta[rd.u8_() % g_spr.paleta.size()];
+                if (rd.error) break;
+                g_image.px[y * w + x] = lin::rgb555(c);
+            }
+        }
+    }
+    if (rd.error) { l1_image_clear(); return 0; }
+    int px = 0, py = 0;
+    lin::posicion_tile(t, px, py);
+    g_image.ox = static_cast<int16_t>(px + static_cast<int>(ox));
+    g_image.oy = static_cast<int16_t>(py + static_cast<int>(oy));
+    return 1;
+}
+\n// TIL: decode either half of a ground diamond or a transparent tile.
 int l1_til_open(const uint8_t* data, uint32_t size) {
     if (!data || size == 0) return 0;
     return g_tiles.abrir(lin::Bytes{data, size}) ? 1 : 0;
