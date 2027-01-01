@@ -75,25 +75,22 @@ function drawS32GroundMap() {
     return ar-br||ac-bc||a.layer-b.layer;
   });
   const lookup=wasm._malloc(128),pakIndex=new Map(),decoded=new Map(),missing=new Set();
-  let drawn=0,openedSet=-1;
+  let drawn=0;
   const tileCanvas=document.createElement("canvas"),tileCtx=tileCanvas.getContext("2d");
-  for(const item of all){
-    let index=pakIndex.get(item.set);
-    if(index===undefined){
-      const bytes=new TextEncoder().encode(item.set+".til\\0");
-      wasm.HEAPU8.set(bytes,lookup);
-      index=wasm._l1_pak_find_name(lookup);
-      pakIndex.set(item.set,index);
-      if(index<0){missing.add(item.set+".til");continue;}
-    }
-    const key=item.set+":"+item.tile+":"+item.half;
-    let tile=decoded.get(key);
-    if(!tile){
-      if(openedSet!==item.set){
-        const ptr=wasm._l1_pak_entry_data(index),size=wasm._l1_pak_entry_size(index);
-        if(!wasm._l1_til_open(ptr,size)){missing.add(item.set+".til（無法解析）");continue;}
-        openedSet=item.set;
-      }
+  // Decode in TIL-set batches so an interleaved draw order does not reopen the same TIL repeatedly.
+  for(const [set,items] of groups){
+    const bytes=new TextEncoder().encode(set+".til\\0");
+    wasm.HEAPU8.set(bytes,lookup);
+    const index=wasm._l1_pak_find_name(lookup);
+    pakIndex.set(set,index);
+    if(index<0){missing.add(set+".til");continue;}
+    const ptr=wasm._l1_pak_entry_data(index),size=wasm._l1_pak_entry_size(index);
+    if(!wasm._l1_til_open(ptr,size)){missing.add(set+".til（無法解析）");continue;}
+    const unique=new Set();
+    for(const item of items){
+      const key=item.set+":"+item.tile+":"+item.half;
+      if(unique.has(key))continue;
+      unique.add(key);
       if(!wasm._l1_til_decode(item.tile,item.half))continue;
       const w=wasm._l1_image_width(),h=wasm._l1_image_height(),p=wasm._l1_image_pixels();
       if(!w||!h||!p)continue;
@@ -101,10 +98,13 @@ function drawS32GroundMap() {
       const pixels=new Uint8ClampedArray(w*h*4);
       pixels.set(wasm.HEAPU8.subarray(p,p+w*h*4));
       if(mode===3) for(let q=3;q<pixels.length;q+=4) pixels[q]=Math.round(pixels[q]*0.5);
-      tile={w,h,pixels,mode,ox:wasm._l1_image_offset_x(),oy:wasm._l1_image_offset_y()};
-      decoded.set(key,tile);
+      decoded.set(key,{w,h,pixels,mode,ox:wasm._l1_image_offset_x(),oy:wasm._l1_image_offset_y()});
     }
-    if(tile.mode===1) continue;
+  }
+  // Draw in the original screen-depth order, using the predecoded cache.
+  for(const item of all){
+    const tile=decoded.get(item.set+":"+item.tile+":"+item.half);
+    if(!tile||tile.mode===1)continue;
     tileCanvas.width=tile.w;tileCanvas.height=tile.h;
     tileCtx.putImageData(new ImageData(tile.pixels,tile.w,tile.h),0,0);
     const sx=(item.x+item.y)*24+(item.half?24:0)+tile.ox;
