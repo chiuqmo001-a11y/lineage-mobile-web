@@ -80,11 +80,17 @@ export default {
         locateFile: (name) => "/lineage-resource-probe/" + name
       })
       this.resourceEngine = engine
+      this.localResourceIndex = await this.restoreLocalResourceIndex(engine)
       this.el.dispatchEvent(new CustomEvent("l1j:resource-engine-ready", {
         bubbles: true,
-        detail: { ready: true, localArchiveCount: this.localResourceIndex.count, localEntryCount: this.localResourceIndex.entries }
+        detail: {
+          ready: true,
+          localArchiveCount: this.localResourceIndex.count,
+          localEntryCount: this.localResourceIndex.entries,
+          localMapReady: this.localResourceIndex.mapReady
+        }
       }))
-      console.info("[l1j] Native Lineage resource decoder initialized")
+      console.info("[l1j] Native Lineage resource decoder initialized", this.localResourceIndex)
     } catch (error) {
       this.resourceEngineError = error
       console.warn("[l1j] Native resource decoder is not installed yet", error)
@@ -122,7 +128,7 @@ export default {
         const ptr = engine._malloc(bytes.length);
         engine.HEAPU8.set(bytes, ptr);
         mapReady = !!engine._l1_s32_open(ptr, bytes.length, selectedMap.bx || 0, selectedMap.by || 0);
-        this.localMapBuffer = ptr;
+        engine._free(ptr);
         this.localMapInfo = { name: selectedMap.name, bx: selectedMap.bx, by: selectedMap.by };
       }
       let entries = 0;
