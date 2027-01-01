@@ -150,12 +150,16 @@ async function drawS32GroundMap() {
   };
   let playerParts=0;
   if (wasm._l1_spr_frame_tile_count && wasm._l1_spr_frame_tile_info && wasm._l1_spr_decode_frame_tile) {
-    const spriteTable = activeSpriteGfx !== null ? await loadSpriteTable() : null;
+    let spriteTable = null;
+    if (activeSpriteGfx !== null) {
+      try { spriteTable = await loadSpriteTable(); }
+      catch (error) { console.warn("Sprite attribute table unavailable:", error); }
+    }
     const bodyBlend = spriteTable ? spriteBlendModeFor(activeSpriteGfx, spriteTable) : 0;
     const bodyParts = captureSprParts(0, 4, playerX, playerY, bodyBlend);
     all.push(...bodyParts);
     playerParts += bodyParts.length;
-    if (bodyParts.length && activeSpriteGfx !== null && activeSpriteSub !== null && pakCount > 0) {
+    if (bodyParts.length && spriteTable && activeSpriteGfx !== null && activeSpriteSub !== null && pakCount > 0) {
       try {
         const clothingIds = clothingGfxFor(activeSpriteGfx, spriteTable);
         if (clothingIds.length) {
