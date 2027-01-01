@@ -110,7 +110,8 @@ defmodule L1jLive.GameLive do
     # tab, etc). Falls back to the town_center zone centre on
     # the very first mount of the server's lifetime.
     case L1jCore.Persistence.load_last_pos() do
-      {:ok, {x, y}} -> {x, y}
+      {:ok, {x, y}} ->
+        {x, y}
       :not_found ->
         case L1jCore.World.ZoneRegistry.get(:town_center) do
           nil -> {512.0, 384.0}
@@ -209,16 +210,18 @@ defmodule L1jLive.GameLive do
 
   defp me_entity(nil), do: %{}
   defp me_entity(char) do
-    %{char.id => %{
-      id: char.id,
-      name: char.name || "you",
-      x: char.x,
-      y: char.y,
-      color: "#22c55e",
-      hp: char.hp,
-      max_hp: char.max_hp,
-      level: char.level || 1
-    }}
+    %{
+      char.id => %{
+        id: char.id,
+        name: char.name || "you",
+        x: char.x,
+        y: char.y,
+        color: "#22c55e",
+        hp: char.hp,
+        max_hp: char.max_hp,
+        level: char.level || 1
+      }
+    }
   end
 
   defp nearby_npc_entities(nil), do: %{}
