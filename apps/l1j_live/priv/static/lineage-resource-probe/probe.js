@@ -97,16 +97,21 @@ function drawS32GroundMap() {
       if(!wasm._l1_til_decode(item.tile,item.half))continue;
       const w=wasm._l1_image_width(),h=wasm._l1_image_height(),p=wasm._l1_image_pixels();
       if(!w||!h||!p)continue;
+      const mode=wasm._l1_til_blend_mode(item.tile);
       const pixels=new Uint8ClampedArray(w*h*4);
       pixels.set(wasm.HEAPU8.subarray(p,p+w*h*4));
-      tile={w,h,pixels,ox:wasm._l1_image_offset_x(),oy:wasm._l1_image_offset_y()};
+      if(mode===3) for(let q=3;q<pixels.length;q+=4) pixels[q]=Math.round(pixels[q]*0.5);
+      tile={w,h,pixels,mode,ox:wasm._l1_image_offset_x(),oy:wasm._l1_image_offset_y()};
       decoded.set(key,tile);
     }
+    if(tile.mode===1) continue;
     tileCanvas.width=tile.w;tileCanvas.height=tile.h;
     tileCtx.putImageData(new ImageData(tile.pixels,tile.w,tile.h),0,0);
     const sx=(item.x+item.y)*24+(item.half?24:0)+tile.ox;
     const sy=(item.y-item.x)*12+768+tile.oy;
+    mapCtx.globalCompositeOperation=({0:"source-over",2:"screen",3:"source-over",4:"multiply",5:"lighter"})[tile.mode]||"source-over";
     mapCtx.drawImage(tileCanvas,sx,sy);
+    mapCtx.globalCompositeOperation="source-over";
     drawn++;
   }
   wasm._free(lookup);
