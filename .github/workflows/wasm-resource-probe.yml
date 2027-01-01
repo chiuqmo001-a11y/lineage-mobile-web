@@ -46,7 +46,7 @@ jobs:
             -s EXPORT_ES6=1 \
             -s ALLOW_MEMORY_GROWTH=1 \
             -s ENVIRONMENT=web,worker \
-            -s EXPORTED_FUNCTIONS='["_malloc","_free","_l1_pak_open","_l1_pak_count","_l1_pak_entry_offset","_l1_pak_entry_size","_l1_pak_entry_name","_l1_pak_entry_data","_l1_spr_frame_count","_l1_spr_open","_l1_spr_decode_frame","_l1_til_open","_l1_til_count","_l1_til_decode","_l1_s32_open","_l1_s32_ground_count","_l1_s32_ground_tile","_l1_s32_ground_tileset","_l1_s32_ground_tile_id","_l1_s32_attribute","_l1_s32_object_count","_l1_s32_object_tile_count","_l1_s32_object_tileset","_l1_s32_object_tile_id","_l1_s32_object_tile","_l1_s32_portal_count","_l1_s32_portal","_l1_image_pixels","_l1_image_width","_l1_image_height","_l1_image_offset_x","_l1_image_offset_y","_l1_image_pixel_count","_l1_image_clear"]' \
+            -s EXPORTED_FUNCTIONS='["_malloc","_free","_l1_pak_open","_l1_pak_count","_l1_pak_find_name","_l1_pak_entry_offset","_l1_pak_entry_size","_l1_pak_entry_name","_l1_pak_entry_data","_l1_spr_frame_count","_l1_spr_open","_l1_spr_decode_frame","_l1_til_open","_l1_til_count","_l1_til_decode","_l1_s32_open","_l1_s32_ground_count","_l1_s32_ground_tile","_l1_s32_ground_tileset","_l1_s32_ground_tile_id","_l1_s32_attribute","_l1_s32_object_count","_l1_s32_object_tile_count","_l1_s32_object_tileset","_l1_s32_object_tile_id","_l1_s32_object_tile","_l1_s32_portal_count","_l1_s32_portal","_l1_image_pixels","_l1_image_width","_l1_image_height","_l1_image_offset_x","_l1_image_offset_y","_l1_image_pixel_count","_l1_image_clear"]' \
             -s EXPORTED_RUNTIME_METHODS='["HEAPU8","HEAPU32","UTF8ToString"]' \
             -o dist/lineage-resource-probe/lineage-resources.js
 
