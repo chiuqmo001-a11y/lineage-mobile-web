@@ -6,6 +6,8 @@ const ctx = canvas.getContext("2d");
 let wasm;
 let pakPointer = 0;
 let pakCount = 0;
+let activeSprFrameCount = 0;
+let animationTimer = null;
 const say = (s) => { status.textContent = s; };
 
 async function readFile(input) {
@@ -18,7 +20,8 @@ function alloc(bytes) {
   wasm.HEAPU8.set(bytes, ptr);
   return ptr;
 }
-function drawDecodedImage() {
+function drawDecodedImage(frame = 0) {
+  if (!wasm._l1_spr_decode_frame(frame)) return `SPR 影格 ${frame} 解碼失敗`;
   const w = wasm._l1_image_width(), h = wasm._l1_image_height();
   if (!w || !h) return "沒有可顯示的影像";
   const ptr = wasm._l1_image_pixels();
@@ -57,6 +60,45 @@ function clothingGfxFor(bodyGfx) {
   return Array.from({length:count}, (_, i) => wasm._l1_sprite_clothing_gfx(bodyGfx, i));
 }
 
+function actionFrames(gfx, action) {
+  const count = wasm._l1_sprite_action_count(gfx, action);
+  const frames = [];
+  for (let i = 0; i < count; i++) {
+    frames.push({
+      sub: wasm._l1_sprite_action_frame_info(gfx, action, i, 0),
+      frame: wasm._l1_sprite_action_frame_info(gfx, action, i, 1),
+      duration: Math.max(1, wasm._l1_sprite_action_frame_info(gfx, action, i, 2))
+    });
+  }
+  return frames;
+}
+function stopActionPreview() {
+  if (animationTimer !== null) clearTimeout(animationTimer);
+  animationTimer = null;
+}
+function playActionPreview() {
+  stopActionPreview();
+  if (!wasm || activeSpriteGfx === null || activeSpriteSub === null || activeSprFrameCount <= 0) {
+    say("請先載入角色 SPR（檔名需為 GFX-方向.spr）。");
+    return;
+  }
+  const action = Number(document.querySelector("#actionSelect").value);
+  const frames = actionFrames(activeSpriteGfx, action).filter(f => f.sub === activeSpriteSub && f.frame < activeSprFrameCount);
+  if (!frames.length) {
+    say("這個動作沒有指向目前已載入方向子圖的有效影格。若動作表使用其他 sub，需從 PAK 自動切換子圖後才能完整播放。");
+    return;
+  }
+  let index = 0;
+  const tick = () => {
+    const f = frames[index];
+    const msg = drawDecodedImage(f.frame);
+    status.textContent = "動作預覽：" + document.querySelector("#actionSelect").selectedOptions[0].text +
+      "；sub " + f.sub + "；frame " + f.frame + "；" + f.duration + " ticks\n" + msg;
+    index = (index + 1) % frames.length;
+    animationTimer = setTimeout(tick, f.duration * 50);
+  };
+  tick();
+}
 function describeSpriteActions(gfx) {
   if (!wasm._l1_sprite_action_count || !wasm._l1_sprite_action_frame_info) return "動作表 API 尚未載入";
   const labels = [[3,"待機"],[0,"走路"],[1,"攻擊"],[2,"受傷"],[8,"死亡"]];
@@ -328,7 +370,7 @@ async function run() {
     const n = wasm._l1_spr_frame_count(p, spr.length);
     const ok = wasm._l1_spr_open(p, spr.length);
     messages.push(`SPR：${ok ? "開啟成功" : "開啟失敗"}，影格數 ${n}`);
-    if (ok && n && wasm._l1_spr_decode_frame(0)) messages.push(drawDecodedImage());
+    activeSprFrameCount = ok ? n : 0;\n    if (ok && n) messages.push(drawDecodedImage(0));
     wasm._free(p);
   }
   const til = await readFile("#til");
@@ -397,7 +439,7 @@ document.querySelector("#decodeEntry").addEventListener("click", () => {
     say(msg);
   } catch (e) { say("解碼錯誤：" + (e?.message || e)); }
 });
-document.querySelector("#decode").addEventListener("click", () => {
+document.querySelector("#playAction").addEventListener("click", () => playActionPreview());\ndocument.querySelector("#stopAction").addEventListener("click", () => stopActionPreview());\ndocument.querySelector("#decode").addEventListener("click", () => {\n  stopActionPreview();
   say("正在解碼…");
   run().catch(e => say("解碼錯誤：" + (e?.message || e)));
 });
