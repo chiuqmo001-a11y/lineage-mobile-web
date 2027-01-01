@@ -181,7 +181,7 @@ export default {
     const namePtr = engine._malloc(128);
     try {
       for (const [set, items] of groups) {
-        const name = new TextEncoder().encode(set + ".til\\0");
+        const name = new TextEncoder().encode(set + ".til\0");
         engine.HEAPU8.set(name, namePtr);
         const entry = engine._l1_pak_find_name(namePtr);
         if (entry < 0) continue;
