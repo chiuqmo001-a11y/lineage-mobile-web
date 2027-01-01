@@ -95,11 +95,11 @@ export default {
   async restoreLocalResourceIndex(engine) {
     try {
       const db = await new Promise((resolve, reject) => {
-        const request = indexedDB.open("lineage-local-resources", 1);
+        const request = indexedDB.open("lineage-local-resources", 2);
         request.onupgradeneeded = () => {
           const d = request.result;
           if (!d.objectStoreNames.contains("archives")) d.createObjectStore("archives", { keyPath: "name" });
-          if (!d.objectStoreNames.contains("settings")) d.createObjectStore("settings", { keyPath: "key" });
+          if (!d.objectStoreNames.contains("settings")) d.createObjectStore("settings", { keyPath: "key" });\n          if (!d.objectStoreNames.contains("maps")) d.createObjectStore("maps", { keyPath: "name" });
         };
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
@@ -113,6 +113,17 @@ export default {
       });
       const records = await read("archives");
       const settings = await read("settings", "encrypted");
+      const maps = await read("maps");
+      let mapReady = false;
+      if (maps.length) {
+        const selectedMap = maps[maps.length - 1];
+        const bytes = new Uint8Array(await selectedMap.blob.arrayBuffer());
+        const ptr = engine._malloc(bytes.length);
+        engine.HEAPU8.set(bytes, ptr);
+        mapReady = !!engine._l1_s32_open(ptr, bytes.length, selectedMap.bx || 0, selectedMap.by || 0);
+        this.localMapBuffer = ptr;
+        this.localMapInfo = { name: selectedMap.name, bx: selectedMap.bx, by: selectedMap.by };
+      }
       let entries = 0;
       for (let i = 0; i < records.length; i++) {
         const [idx, pak] = await Promise.all([
@@ -128,7 +139,7 @@ export default {
         } finally { engine._free(ip); engine._free(pp); }
       }
       db.close();
-      return { count: records.length, entries };
+      return { count: records.length, entries, mapReady, map: this.localMapInfo || null };
     } catch (error) {
       console.warn("[l1j] Local resource restore failed", error);
       return { count: 0, entries: 0, error: error.message };
