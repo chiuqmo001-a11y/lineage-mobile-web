@@ -35,45 +35,25 @@ function drawDecodedImage() {
   return `影像：${w} × ${h}，錨點偏移 ${wasm._l1_image_offset_x()}, ${wasm._l1_image_offset_y()}`;
 }
 
-let spriteTableBytes = null;
+let spriteTableLoaded = false;
 async function loadSpriteTable() {
-  if (spriteTableBytes) return spriteTableBytes;
+  if (spriteTableLoaded) return true;
   const response = await fetch("./sprite_table.txt");
   if (!response.ok) throw new Error("無法載入 sprite_table.txt");
-  spriteTableBytes = new Uint8Array(await response.arrayBuffer());
-  return spriteTableBytes;
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  const ptr = alloc(bytes);
+  const ok = wasm._l1_sprite_table_open(ptr, bytes.length);
+  wasm._free(ptr);
+  if (!ok) throw new Error("原生 sprite_table 解析失敗");
+  spriteTableLoaded = true;
+  return true;
 }
-function spriteRecordTokens(gfx, bytes) {
-  if (!Number.isInteger(gfx) || gfx < 0) return [];
-  let start = 1;
-  for (let i = 0; i < gfx; i++) { while (start < bytes.length && bytes[start] !== 0) start++; start++; }
-  if (start >= bytes.length) return [];
-  let end = start; while (end < bytes.length && bytes[end] !== 0) end++;
-  const record = new TextDecoder("latin1").decode(bytes.subarray(start, end));
-  return record.match(/-?\d+/g)?.map(Number) || [];
+function spriteBlendModeFor(gfx) {
+  return wasm._l1_sprite_blend_mode(gfx);
 }
-function spriteBlendModeFor(gfx, bytes) {
-  const tokens = spriteRecordTokens(gfx, bytes);
-  for (let i = 1; i + 1 < tokens.length; i++) {
-    if (tokens[i] !== 104) continue;
-    const flags = tokens[i + 1] >>> 0;
-    if (flags & 0x02) return 1;
-    if (flags & 0x08) return 2;
-    if (flags & 0x101) return 3;
-    if (flags & 0x80) return 4;
-    if (flags & 0x10) return 5;
-    return 0;
-  }
-  return 0;
-}
-function clothingGfxFor(bodyGfx, bytes) {
-  const tokens = spriteRecordTokens(bodyGfx, bytes);
-  for (let i = 1; i < tokens.length; i++) {
-    if (tokens[i] !== 105 || i + 1 >= tokens.length) continue;
-    const n = Math.max(0, Math.min(3, tokens[i + 1]));
-    return tokens.slice(i + 2, i + 2 + n);
-  }
-  return [];
+function clothingGfxFor(bodyGfx) {
+  const count = Math.min(3, wasm._l1_sprite_clothing_count(bodyGfx));
+  return Array.from({length:count}, (_, i) => wasm._l1_sprite_clothing_gfx(bodyGfx, i));
 }
 
 let activeSpriteGfx = null;
@@ -152,16 +132,17 @@ async function drawS32GroundMap() {
   if (wasm._l1_spr_frame_tile_count && wasm._l1_spr_frame_tile_info && wasm._l1_spr_decode_frame_tile) {
     let spriteTable = null;
     if (activeSpriteGfx !== null) {
-      try { spriteTable = await loadSpriteTable(); }
+      try { await loadSpriteTable();
+      spriteTable = true; }
       catch (error) { console.warn("Sprite attribute table unavailable:", error); }
     }
-    const bodyBlend = spriteTable ? spriteBlendModeFor(activeSpriteGfx, spriteTable) : 0;
+    const bodyBlend = spriteTable ? spriteBlendModeFor(activeSpriteGfx) : 0;
     const bodyParts = captureSprParts(0, 4, playerX, playerY, bodyBlend);
     all.push(...bodyParts);
     playerParts += bodyParts.length;
     if (bodyParts.length && spriteTable && activeSpriteGfx !== null && activeSpriteSub !== null && pakCount > 0) {
       try {
-        const clothingIds = clothingGfxFor(activeSpriteGfx, spriteTable);
+        const clothingIds = clothingGfxFor(activeSpriteGfx);
         if (clothingIds.length) {
           const pendingLayers = [];
           let complete = true;
@@ -175,7 +156,7 @@ async function drawS32GroundMap() {
             const dataPtr = wasm._l1_pak_entry_data(entry), dataSize = wasm._l1_pak_entry_size(entry);
             const frameCount = wasm._l1_spr_frame_count(dataPtr, dataSize);
             if (frameCount <= 0 || !wasm._l1_spr_open(dataPtr, dataSize)) { complete = false; break; }
-            const blendMode = spriteBlendModeFor(clothingGfx, spriteTable);
+            const blendMode = spriteBlendModeFor(clothingGfx);
             const layerParts = captureSprParts(0, 5 + pendingLayers.length, playerX, playerY, blendMode);
             if (!layerParts.length) { complete = false; break; }
             pendingLayers.push(layerParts);
