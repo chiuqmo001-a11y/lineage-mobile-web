@@ -57,6 +57,25 @@ function clothingGfxFor(bodyGfx) {
   return Array.from({length:count}, (_, i) => wasm._l1_sprite_clothing_gfx(bodyGfx, i));
 }
 
+function describeSpriteActions(gfx) {
+  if (!wasm._l1_sprite_action_count || !wasm._l1_sprite_action_frame_info) return "動作表 API 尚未載入";
+  const labels = [[3,"待機"],[0,"走路"],[1,"攻擊"],[2,"受傷"],[8,"死亡"]];
+  return labels.map(([action,label]) => {
+    const count = wasm._l1_sprite_action_count(gfx, action);
+    if (!count) return label + "：無資料";
+    const range = wasm._l1_sprite_action_range_info(gfx, action, 0);
+    const directional = wasm._l1_sprite_action_range_info(gfx, action, 1);
+    const speed = wasm._l1_sprite_action_range_info(gfx, action, 2);
+    const frames = Array.from({length:Math.min(count,4)}, (_,i) => {
+      const sub = wasm._l1_sprite_action_frame_info(gfx, action, i, 0);
+      const frame = wasm._l1_sprite_action_frame_info(gfx, action, i, 1);
+      const duration = wasm._l1_sprite_action_frame_info(gfx, action, i, 2);
+      return "sub"+sub+"/frame"+frame+"("+duration+"t)";
+    });
+    return label+"："+range+"格，"+(directional?"方向動作":"固定方向")+"，速度"+speed+"；"+frames.join("、");
+  }).join("\n");
+}
+
 let activeSpriteGfx = null;
 let activeSpriteSub = null;
 function captureSprParts(frame, subLayer, playerX, playerY, blendMode = 0) {
@@ -296,6 +315,7 @@ async function run() {
         const table = await loadSpriteTable();
         const clothes = clothingGfxFor(Number(match[1]));
         messages.push("SPR 服裝屬性 105：角色 GFX " + match[1] + " → " + (clothes.length ? clothes.join("、") : "此角色沒有服裝層資料"));
+        messages.push("原生動作表（sprite_table）：\n" + describeSpriteActions(Number(match[1])));
       } catch (error) {
         messages.push("服裝資料表：" + error.message);
       }
