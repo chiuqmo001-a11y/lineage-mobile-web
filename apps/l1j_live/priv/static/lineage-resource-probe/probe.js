@@ -8,7 +8,35 @@ let pakPointer = 0;
 let pakCount = 0;
 let activeSprFrameCount = 0;
 let animationTimer = null;
-const say = (s) => { status.textContent = s; };
+const say = (s) => { status.textContent = s; };\n
+const RESOURCE_DB = "lineage-local-resources";
+function openResourceDB() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(RESOURCE_DB, 1);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains("archives")) db.createObjectStore("archives", { keyPath: "name" });
+      if (!db.objectStoreNames.contains("settings")) db.createObjectStore("settings", { keyPath: "key" });
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+async function saveLocalArchives(pairs, encrypted) {
+  const db = await openResourceDB();
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(["archives", "settings"], "readwrite");
+    const store = tx.objectStore("archives");
+    store.clear();
+    for (const [name, pair] of pairs) store.put({ name, idx: pair.idx, pak: pair.pak });
+    tx.objectStore("settings").put({ key: "encrypted", value: encrypted });
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+  db.close();
+}
+
 
 async function readFile(input) {
   const f = document.querySelector(input).files[0];
@@ -367,7 +395,7 @@ async function run() {
   if (archiveFiles.length) {
     if (!archivePairs.length) messages.push("多資源包未載入：請把同名 IDX 與 PAK 成對選取。");
     else {
-      pakCount = 0;
+      try { await saveLocalArchives(archivePairs.map(([name, pair]) => [name, pair]), Number(document.querySelector("#encrypted").value)); messages.push("已保存到此 iPhone 瀏覽器本機資源庫，不會上傳。"); } catch (error) { messages.push("本機保存失敗（本頁仍可使用）：" + error.message); }\n      pakCount = 0;
       pakPointer = 0;
       const encrypted = Number(document.querySelector("#encrypted").value);
       const loaded = [];
