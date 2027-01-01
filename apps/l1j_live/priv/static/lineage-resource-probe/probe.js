@@ -82,7 +82,16 @@ async function run() {
     const by = Number(document.querySelector("#by").value) || 0;
     const ok = wasm._l1_s32_open(p, s32.length, bx, by);
     messages.push(`S32：${ok ? "解析成功" : "解析失敗"}`);
-    if (ok) messages.push(`地面資料：${wasm._l1_s32_ground_count()} 個半格；地圖物件：${wasm._l1_s32_object_count()} 組；物件圖塊：${wasm._l1_s32_object_tile_count()}；傳送點：${wasm._l1_s32_portal_count()}`);
+    if (ok) {
+      const groundCount = wasm._l1_s32_ground_count();
+      const objectTileCount = wasm._l1_s32_object_tile_count();
+      const tileSets = new Set();
+      for (let i = 0; i < groundCount; i++) { const n = wasm._l1_s32_ground_tileset(i); if (n !== 0xFFFFFFFF) tileSets.add(n); }
+      for (let i = 0; i < objectTileCount; i++) { const n = wasm._l1_s32_object_tileset(i); if (n !== 0xFFFFFFFF) tileSets.add(n); }
+      const needed = [...tileSets].sort((a,b) => a-b).map(n => `${n}.til`);
+      messages.push(`地面資料：${groundCount} 個半格；地圖物件：${wasm._l1_s32_object_count()} 組；物件圖塊：${objectTileCount}；傳送點：${wasm._l1_s32_portal_count()}`);
+      messages.push(`此 S32 參照的 TIL 圖塊集（${needed.length} 組）：\\n${needed.join(", ") || "無"}`);
+    }
     wasm._free(p);
   }
   say(messages.length ? messages.join("\n") : "請至少選擇一個資源檔。");
