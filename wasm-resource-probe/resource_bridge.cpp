@@ -7,10 +7,12 @@
 #include "recursos/des.h"
 #include "recursos/mapa.h"
 #include "recursos/sprites.h"
+#include "recursos/tabla_sprites.h"
 #include "recursos/tiles.h"
 
 namespace {
 lin::ArchivoSpr g_spr;
+lin::TablaSprites g_sprite_table;
 lin::JuegoTiles g_tiles;
 lin::SegmentoMapa g_map;
 lin::ImagenRGBA g_image;
@@ -20,6 +22,23 @@ std::vector<PakEntry> g_pak_entries;
 }
 
 extern "C" {
+
+int l1_sprite_table_open(const uint8_t* data, uint32_t size) {
+    if (!data || size == 0) return 0;
+    std::vector<uint8_t> bytes(data, data + size);
+    return g_sprite_table.cargar(bytes) ? 1 : 0;
+}
+uint32_t l1_sprite_clothing_count(uint32_t gfx) {
+    return static_cast<uint32_t>(g_sprite_table.ropa(gfx).size());
+}
+uint32_t l1_sprite_clothing_gfx(uint32_t gfx, uint32_t index) {
+    const auto ropa = g_sprite_table.ropa(gfx);
+    return index < ropa.size() ? ropa[index] : 0xFFFFFFFFu;
+}
+int l1_sprite_blend_mode(uint32_t gfx) {
+    return static_cast<int>(g_sprite_table.modo(gfx));
+}
+
 
 // SPR: open bytes, decode a frame, then read RGBA pixels and anchor offsets.
 uint32_t l1_spr_frame_count(const uint8_t* data, uint32_t size) {
