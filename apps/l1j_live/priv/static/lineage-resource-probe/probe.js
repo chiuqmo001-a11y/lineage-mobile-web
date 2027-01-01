@@ -35,6 +35,25 @@ function drawDecodedImage() {
 async function run() {
   if (!wasm) wasm = await createLineageResources();
   const messages = [];
+  const idx = await readFile("#idx");
+  const pak = await readFile("#pak");
+  if (idx && pak) {
+    const ip = alloc(idx), pp = alloc(pak);
+    const count = wasm._l1_pak_open(ip, idx.length, pp, pak.length, Number(document.querySelector("#encrypted").value));
+    messages.push(`IDX／PAK：${count > 0 ? "開啟成功" : "開啟失敗"}，有效索引 ${count}`);
+    if (count > 0) {
+      const namePtr = wasm._malloc(64);
+      const names = [];
+      for (let i = 0; i < Math.min(count, 20); i++) {
+        wasm._l1_pak_entry_name(i, namePtr, 64);
+        const name = wasm.UTF8ToString(namePtr);
+        names.push(`${name}（${wasm._l1_pak_entry_size(i)} bytes）`);
+      }
+      wasm._free(namePtr);
+      messages.push("前 20 筆資源：\\n" + names.join("\\n"));
+    }
+    wasm._free(ip); wasm._free(pp);
+  } else if (idx || pak) messages.push("IDX 與 PAK 必須成對選取。");
   const spr = await readFile("#spr");
   if (spr) {
     const p = alloc(spr);
