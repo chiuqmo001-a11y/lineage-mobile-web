@@ -90,7 +90,15 @@ async function run() {
       for (let i = 0; i < objectTileCount; i++) { const n = wasm._l1_s32_object_tileset(i); if (n !== 0xFFFFFFFF) tileSets.add(n); }
       const needed = [...tileSets].sort((a,b) => a-b).map(n => `${n}.til`);
       messages.push(`地面資料：${groundCount} 個半格；地圖物件：${wasm._l1_s32_object_count()} 組；物件圖塊：${objectTileCount}；傳送點：${wasm._l1_s32_portal_count()}`);
-      messages.push(`此 S32 參照的 TIL 圖塊集（${needed.length} 組）：\\n${needed.join(", ") || "無"}`);
+      const lookup = wasm._malloc(128);
+      const matches = needed.map(file => {
+        const bytes = new TextEncoder().encode(file + "\\0");
+        wasm.HEAPU8.set(bytes, lookup);
+        const index = wasm._l1_pak_find_name(lookup);
+        return index >= 0 ? file + " → PAK #" + index + "（" + wasm._l1_pak_entry_size(index) + " bytes）" : file + " → 未找到";
+      });
+      wasm._free(lookup);
+      messages.push(`此 S32 參照的 TIL 圖塊集（${needed.length} 組）：\\n${matches.join("\\n") || "無"}`);
     }
     wasm._free(p);
   }
