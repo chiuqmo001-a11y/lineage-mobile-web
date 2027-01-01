@@ -112,6 +112,7 @@ defmodule L1jLive.GameLive do
     case L1jCore.Persistence.load_last_pos() do
       {:ok, {x, y}} ->
         {x, y}
+
       :not_found ->
         case L1jCore.World.ZoneRegistry.get(:town_center) do
           nil -> {512.0, 384.0}
@@ -209,6 +210,7 @@ defmodule L1jLive.GameLive do
   end
 
   defp me_entity(nil), do: %{}
+
   defp me_entity(char) do
     %{
       char.id => %{
