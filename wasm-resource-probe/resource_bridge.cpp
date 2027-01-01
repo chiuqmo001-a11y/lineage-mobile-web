@@ -43,6 +43,10 @@ uint32_t l1_til_count() { return g_tiles.cantidad; }
 int l1_til_decode(uint32_t tile, int right_half) {
     return g_tiles.decodificar(tile, right_half != 0, g_image) ? 1 : 0;
 }
+// 0 normal, 1 hidden, 2 screen, 3 50% average, 4 multiply, 5 additive.
+int l1_til_blend_mode(uint32_t tile) {
+    return static_cast<int>(g_tiles.modo(tile));
+}
 
 // S32: decode one 64x64 map segment. Coordinates are the absolute cell coordinates
 // of the top-left corner of the segment, normally multiples of 64.
