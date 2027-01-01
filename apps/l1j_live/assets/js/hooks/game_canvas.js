@@ -82,12 +82,56 @@ export default {
       this.resourceEngine = engine
       this.el.dispatchEvent(new CustomEvent("l1j:resource-engine-ready", {
         bubbles: true,
-        detail: { ready: true }
+        detail: { ready: true, localArchiveCount: this.localResourceIndex.count, localEntryCount: this.localResourceIndex.entries }
       }))
       console.info("[l1j] Native Lineage resource decoder initialized")
     } catch (error) {
       this.resourceEngineError = error
       console.warn("[l1j] Native resource decoder is not installed yet", error)
+    }
+  },
+
+
+  async restoreLocalResourceIndex(engine) {
+    try {
+      const db = await new Promise((resolve, reject) => {
+        const request = indexedDB.open("lineage-local-resources", 1);
+        request.onupgradeneeded = () => {
+          const d = request.result;
+          if (!d.objectStoreNames.contains("archives")) d.createObjectStore("archives", { keyPath: "name" });
+          if (!d.objectStoreNames.contains("settings")) d.createObjectStore("settings", { keyPath: "key" });
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const read = (store, key) => new Promise((resolve, reject) => {
+        const request = key === undefined
+          ? db.transaction(store, "readonly").objectStore(store).getAll()
+          : db.transaction(store, "readonly").objectStore(store).get(key);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const records = await read("archives");
+      const settings = await read("settings", "encrypted");
+      let entries = 0;
+      for (let i = 0; i < records.length; i++) {
+        const [idx, pak] = await Promise.all([
+          records[i].idx.arrayBuffer().then(b => new Uint8Array(b)),
+          records[i].pak.arrayBuffer().then(b => new Uint8Array(b))
+        ]);
+        const ip = engine._malloc(idx.length), pp = engine._malloc(pak.length);
+        engine.HEAPU8.set(idx, ip); engine.HEAPU8.set(pak, pp);
+        try {
+          entries = i === 0
+            ? engine._l1_pak_open(ip, idx.length, pp, pak.length, settings?.value || 0)
+            : engine._l1_pak_append(ip, idx.length, pp, pak.length, settings?.value || 0);
+        } finally { engine._free(ip); engine._free(pp); }
+      }
+      db.close();
+      return { count: records.length, entries };
+    } catch (error) {
+      console.warn("[l1j] Local resource restore failed", error);
+      return { count: 0, entries: 0, error: error.message };
     }
   },
 
