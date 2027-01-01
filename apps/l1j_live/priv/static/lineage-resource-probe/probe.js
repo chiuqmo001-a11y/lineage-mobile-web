@@ -280,7 +280,7 @@ async function run() {
   const spr = await readFile("#spr");
   const sprInput = document.querySelector("#spr").files[0];
   if (sprInput) {
-    const match = sprInput.name.match(/^(\\d+)-(\\d+)\\.spr$/i);
+    const match = sprInput.name.match(/^(\d+)-(\d+)\.spr$/i);
     if (match) {\n      activeSpriteGfx = Number(match[1]);\n      activeSpriteSub = Number(match[2]);
       try {
         const table = await loadSpriteTable();
