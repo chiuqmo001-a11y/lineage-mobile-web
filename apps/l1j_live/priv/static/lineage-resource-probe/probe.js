@@ -35,6 +35,34 @@ function drawDecodedImage() {
   return `影像：${w} × ${h}，錨點偏移 ${wasm._l1_image_offset_x()}, ${wasm._l1_image_offset_y()}`;
 }
 
+let spriteTableBytes = null;
+async function loadSpriteTable() {
+  if (spriteTableBytes) return spriteTableBytes;
+  const response = await fetch("./sprite_table.txt");
+  if (!response.ok) throw new Error("無法載入 sprite_table.txt");
+  spriteTableBytes = new Uint8Array(await response.arrayBuffer());
+  return spriteTableBytes;
+}
+function clothingGfxFor(bodyGfx, bytes) {
+  if (!Number.isInteger(bodyGfx) || bodyGfx < 0) return [];
+  let start = 1;
+  for (let gfx = 0; gfx < bodyGfx; gfx++) {
+    while (start < bytes.length && bytes[start] !== 0) start++;
+    start++;
+  }
+  if (start >= bytes.length) return [];
+  let end = start;
+  while (end < bytes.length && bytes[end] !== 0) end++;
+  const record = new TextDecoder("latin1").decode(bytes.subarray(start, end));
+  const tokens = record.match(/-?\\d+/g)?.map(Number) || [];
+  for (let i = 1; i < tokens.length; i++) {
+    if (tokens[i] !== 105 || i + 1 >= tokens.length) continue;
+    const n = Math.max(0, Math.min(3, tokens[i + 1]));
+    return tokens.slice(i + 2, i + 2 + n);
+  }
+  return [];
+}
+
 function drawS32GroundMap() {
   const mapCanvas=document.createElement("canvas");
   mapCanvas.width=3072; mapCanvas.height=1536;
@@ -212,6 +240,21 @@ async function run() {
     wasm._free(ip);
   } else if (idx || pak) messages.push("IDX 與 PAK 必須成對選取。");
   const spr = await readFile("#spr");
+  const sprInput = document.querySelector("#spr").files[0];
+  if (sprInput) {
+    const match = sprInput.name.match(/^(\\d+)-\\d+\\.spr$/i);
+    if (match) {
+      try {
+        const table = await loadSpriteTable();
+        const clothes = clothingGfxFor(Number(match[1]), table);
+        messages.push("SPR 服裝屬性 105：角色 GFX " + match[1] + " → " + (clothes.length ? clothes.join("、") : "此角色沒有服裝層資料"));
+      } catch (error) {
+        messages.push("服裝資料表：" + error.message);
+      }
+    } else {
+      messages.push("服裝層查找：請使用「角色GFX-方向子圖.spr」檔名，才能定位 sprite_table 的 105 號屬性。");
+    }
+  }
   if (spr) {
     const p = alloc(spr);
     const n = wasm._l1_spr_frame_count(p, spr.length);
