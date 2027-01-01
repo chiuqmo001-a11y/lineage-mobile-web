@@ -9,6 +9,9 @@ export default {
     this.canvas = this.el
     this.ctx = this.canvas.getContext("2d")
     this.entities = {}
+    this.resourceEngine = null
+    this.resourceEngineError = null
+    this.loadResourceEngine()
     this.viewWidth = this.canvas.width
     this.viewHeight = this.canvas.height
 
@@ -66,6 +69,26 @@ export default {
         this.render()
       }
     })
+  },
+
+  // Load the compiled native Lineage resource decoder in the real game page.
+  // Original client files are still user-supplied; this only initializes the parser.
+  async loadResourceEngine() {
+    try {
+      const module = await import("/lineage-resource-probe/lineage-resources.js")
+      const engine = await module.default({
+        locateFile: (name) => "/lineage-resource-probe/" + name
+      })
+      this.resourceEngine = engine
+      this.el.dispatchEvent(new CustomEvent("l1j:resource-engine-ready", {
+        bubbles: true,
+        detail: { ready: true }
+      }))
+      console.info("[l1j] Native Lineage resource decoder initialized")
+    } catch (error) {
+      this.resourceEngineError = error
+      console.warn("[l1j] Native resource decoder is not installed yet", error)
+    }
   },
 
   // Find the entity (PC/NPC) under a canvas-local pixel coord.
