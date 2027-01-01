@@ -16,8 +16,9 @@ This isolated branch builds the pinned `lineage-cliente` resource decoders into 
 - This is a resource-format probe, not yet a complete map renderer or an integrated game client.
 - The PAK reader currently handles only the classic 28-byte IDX record format. It does not claim support for extended IDX/PAK variants.
 - The optional DES switch applies to the IDX record table only; it does not decrypt PAK payload data.
-- S32 parsing reports tile-set references, but does not yet join all referenced TIL files and compose a full isometric map image.
-- Successful compilation confirms the WASM package builds; actual compatibility still needs validation against matching original game resource files.
+- The browser probe now joins S32 ground and object tile references to matching `.til` entries in the loaded PAK and draws a preliminary 64×64 isometric segment preview. Repeated decoded tile halves are cached in browser memory.
+- The current draw order follows the upstream client's separate ground-piece ordering and cell/layer ordering for raised pieces, but it is still a simplified port: original blend modes (screen/additive/multiply), roof fade/occlusion, and all original scene-depth interactions are not yet reproduced.
+- Successful compilation confirms the WASM package builds; actual compatibility and visual alignment still need validation against matching original game resource files. This probe does not bundle official game assets.
 
 ## Build
 
